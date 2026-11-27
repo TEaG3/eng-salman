@@ -175,34 +175,87 @@ async function __canvix_post(req: NextRequest) {
 
     const { manifest, networkOrigins, assets, totalBytes } = collected.bundle
 
-    // one row per (userId, pluginId): a reinstall atomically replaces
-    // the previous snapshot — no version mixing, no orphan assets
-    const row = await db.$transaction(async (tx) => {
-      await tx.pluginAsset.deleteMany({
-        where: { install: { userId: user.id, pluginId: manifest.id } },
-      })
-      await tx.pluginInstall.deleteMany({
-        where: { userId: user.id, pluginId: manifest.id },
-      })
-      return tx.pluginInstall.create({
+    // D1 does not support interactive transactions. Disable the current
+    // install while replacing its snapshot, and keep a copy of the previous
+    // assets so a failed write can be compensated without losing the old
+    // working bundle.
+    const existing = await db.pluginInstall.findUnique({
+      where: { userId_pluginId: { userId: user.id, pluginId: manifest.id } },
+    })
+    const previousAssets = existing
+      ? await db.pluginAsset.findMany({
+          where: { installId: existing.id },
+          select: { path: true, mime: true, bytes: true, sha256: true },
+        })
+      : []
+
+    const install = existing
+      ? await db.pluginInstall.update({
+          where: { id: existing.id },
+          data: { enabled: false },
+        })
+      : await db.pluginInstall.create({
+          data: {
+            userId: user.id,
+            pluginId: manifest.id,
+            version: manifest.version,
+            manifest: manifest as unknown as Prisma.InputJsonValue,
+            enabled: false,
+          },
+        })
+
+    try {
+      await db.pluginAsset.deleteMany({ where: { installId: install.id } })
+      for (const asset of assets) {
+        await db.pluginAsset.create({
+          data: {
+            installId: install.id,
+            path: asset.path,
+            mime: asset.mime,
+            bytes: new Uint8Array(asset.bytes),
+            sha256: asset.sha256,
+          },
+        })
+      }
+      const row = await db.pluginInstall.update({
+        where: { id: install.id },
         data: {
-          userId: user.id,
-          pluginId: manifest.id,
           version: manifest.version,
           manifest: manifest as unknown as Prisma.InputJsonValue,
           enabled: true,
-          assets: {
-            create: assets.map((a) => ({
-              path: a.path,
-              mime: a.mime,
-              bytes: Buffer.from(a.bytes),
-              sha256: a.sha256,
-            })),
-          },
         },
         include: { assets: { select: { path: true, sha256: true } } },
       })
-    })
+      return row
+    } catch (error) {
+      // Best-effort compensation: restore the previous install if the new
+      // snapshot could not be written completely.
+      await db.pluginAsset.deleteMany({ where: { installId: install.id } }).catch(() => {})
+      if (existing) {
+        for (const asset of previousAssets) {
+          await db.pluginAsset.create({
+            data: {
+              installId: install.id,
+              path: asset.path,
+              mime: asset.mime,
+              bytes: new Uint8Array(asset.bytes),
+              sha256: asset.sha256,
+            },
+          }).catch(() => {})
+        }
+        await db.pluginInstall.update({
+          where: { id: install.id },
+          data: {
+            version: existing.version,
+            manifest: existing.manifest,
+            enabled: existing.enabled,
+          },
+        }).catch(() => {})
+      } else {
+        await db.pluginInstall.delete({ where: { id: install.id } }).catch(() => {})
+      }
+      throw error
+    }
 
     return NextResponse.json(
       {

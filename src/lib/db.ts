@@ -10,15 +10,17 @@ import { cache } from 'react'
  * Cloudflare context rather than process.env. A request-scoped client
  * avoids sharing a connection/client between Worker requests.
  */
+type MidadCloudflareEnv = { DB: ConstructorParameters<typeof PrismaD1>[0] }
+
 export const getDb = cache(() => {
   const { env } = getCloudflareContext()
-  const adapter = new PrismaD1(env.DB)
+  const adapter = new PrismaD1((env as unknown as MidadCloudflareEnv).DB)
   return new PrismaClient({ adapter })
 })
 
 export const getDbAsync = async () => {
   const { env } = await getCloudflareContext({ async: true })
-  const adapter = new PrismaD1(env.DB)
+  const adapter = new PrismaD1((env as unknown as MidadCloudflareEnv).DB)
   return new PrismaClient({ adapter })
 }
 

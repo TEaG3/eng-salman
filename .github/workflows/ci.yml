@@ -23,7 +23,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # PR runs replace older runs for the same PR; main runs are isolated by
+  # commit SHA so a long browser suite cannot hold a newer release gate queued.
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

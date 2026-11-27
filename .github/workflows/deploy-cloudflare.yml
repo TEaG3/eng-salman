@@ -29,18 +29,6 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci --no-audit --no-fund
-
-      - name: Build the OpenNext Worker
-        run: npx opennextjs-cloudflare build
-
       - name: Verify Cloudflare credentials are configured
         shell: bash
         env:
@@ -55,6 +43,18 @@ jobs:
             echo "::error::Add CLOUDFLARE_ACCOUNT_ID in Settings > Secrets and variables > Actions."
             exit 1
           }
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the OpenNext Worker
+        run: npx opennextjs-cloudflare build
 
       - name: Deploy MIDAD Worker
         id: deploy

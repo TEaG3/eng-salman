@@ -1,0 +1,52 @@
+name: Promote tested MIDAD release to Cloudflare
+
+on:
+  # Cloudflare Workers Builds listens to the protected production branch.
+  # Promote only after the complete main CI (including browser suites) succeeds.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: midad-cloudflare-production-promotion
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote the tested main commit
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the exact commit that passed CI
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Promote only if this is still the current main commit
+        shell: bash
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          CURRENT_MAIN=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ "$CURRENT_MAIN" != "$TESTED_SHA" ]]; then
+            echo "A newer main commit exists; waiting for its CI result instead."
+            exit 0
+          fi
+          git push origin "$TESTED_SHA:refs/heads/production"
+
+      - name: Report promoted release
+        if: success()
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          {
+            echo "## مِداد | MIDAD"
+            echo
+            echo "Promoted CI-verified commit: `$TESTED_SHA`"
+            echo "Cloudflare Workers Builds will deploy the production branch."
+          } >> "$GITHUB_STEP_SUMMARY"

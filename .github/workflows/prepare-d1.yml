@@ -35,6 +35,9 @@ jobs:
       - name: Generate Prisma client
         run: ./node_modules/.bin/prisma generate
 
+      - name: Patch Prisma WASM for workerd
+        run: node scripts/patch-prisma-wasm.mjs
+
       - name: Generate initial D1 migration
         run: |
           mkdir -p prisma/d1-migrations
@@ -79,6 +82,30 @@ jobs:
           done
           echo "Preview did not become healthy. Logs:"
           cat /tmp/midad-preview.log
+          exit 1
+
+      - name: Deploy isolated preview Worker and verify remote health
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: e10bc8f9d50f3a3706a02371879823fa
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN is not configured; isolated remote preview deployment was skipped."
+            exit 0
+          fi
+          npx wrangler deploy --config wrangler.preview.jsonc
+          PREVIEW_URL="https://midad-d1-preview.hsaaen4569.workers.dev"
+          for i in $(seq 1 60); do
+            if curl -fsS "$PREVIEW_URL/api/health" > /tmp/midad-remote-health.json; then
+              cat /tmp/midad-remote-health.json
+              node -e "const h=require('/tmp/midad-remote-health.json'); if(h.ok!==true) { console.error('remote preview health check not green:',h); process.exit(1) }"
+              echo "Isolated Cloudflare preview health is green: $PREVIEW_URL"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Remote preview health did not become green. Last response:"
+          cat /tmp/midad-remote-health.json 2>/dev/null || true
           exit 1
 
       - name: Commit generated migration and lockfile

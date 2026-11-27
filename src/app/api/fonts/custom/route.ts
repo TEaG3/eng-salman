@@ -14,7 +14,7 @@ export const maxDuration = 30
 //   POST /api/fonts/custom?family=..  → raw font bytes (octet-stream) → 201
 //   DELETE /api/fonts/custom?id=..    → remove an uploaded font
 //
-// Stored in the existing Media table (bytes in Postgres, quota shared
+// Stored in the existing Media table (bytes in the D1 BLOB column, quota shared
 // with the uploads library). Fonts are small (typically < 2 MB), so a
 // single raw-body POST is fine — no chunking dance needed. The editor
 // registers them client-side via the FontFace API.

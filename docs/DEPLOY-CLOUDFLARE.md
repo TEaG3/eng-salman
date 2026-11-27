@@ -20,30 +20,17 @@ Remove-Item Env:DATABASE_URL
 
 ## 2. ربط GitHub بحساب Cloudflare
 
-من لوحة Cloudflare:
+تم إنشاء اتصال المستودع من حساب Cloudflare عبر GitHub Integration. لا يحتاج هذا المسار إلى إضافة `CLOUDFLARE_API_TOKEN` أو `CLOUDFLARE_ACCOUNT_ID` كأسرار في GitHub.
 
-1. افتح **My Profile / API Tokens** وأنشئ Token باستخدام قالب **Edit Cloudflare Workers**.
-2. قيّد الرمز بحساب Cloudflare الذي سيستضيف مِداد فقط، ولا تضعه في المستودع أو في المحادثات.
-3. انسخ **Account ID** من صفحة الحساب.
+## 3. النشر بعد نجاح الاختبارات
 
-في مستودع GitHub افتح **Settings → Secrets and variables → Actions** وأضف هذين السرّين:
+فرع Cloudflare الإنتاجي هو `production`. يستمع Cloudflare Workers Builds إلى هذا الفرع فقط. سير العمل `.github/workflows/deploy-cloudflare.yml` ينسخ commit من `main` إلى `production` بعد نجاح CI الكامل على `main` (بما في ذلك اختبارات المتصفح)، ويتأكد أولاً أن commit المختبر ما زال أحدث commit على `main`. بعد ذلك يبني Cloudflare Workers Builds التطبيق وينشر Worker تلقائياً.
 
-| اسم السر | المحتوى |
-|---|---|
-| `CLOUDFLARE_API_TOKEN` | رمز API الذي أنشأته |
-| `CLOUDFLARE_ACCOUNT_ID` | معرّف حساب Cloudflare |
-
-لا تضف `DATABASE_URL` إلى GitHub Actions؛ خزّنه مباشرة في Cloudflare Worker كما في الخطوة التالية.
-
-## 3. أول نشر
-
-بعد دمج إعداد النشر إلى `main` ونجاح سير CI بالكامل، ينفّذ GitHub Actions بناء OpenNext ثم ينشر Worker تلقائياً. كما يمكن تشغيل **Deploy MIDAD to Cloudflare Workers** يدوياً من تبويب Actions.
-
-يتطلب تشغيل النشر وجود السرّين السابقين. لا يتم النشر من طلبات السحب؛ النشر مرتبط بنجاح CI على `main`.
+بهذا لا تنشر طلبات السحب ولا أي commit لم يجتز CI. لا تُخزّن أسرار Cloudflare في GitHub Actions.
 
 ## 4. ربط قاعدة البيانات بالـWorker
 
-بعد أول نشر، سجّل الدخول من جهازك إلى حساب Cloudflare الصحيح:
+بعد أول نشر، أضف سرّ قاعدة البيانات من جهازك باستخدام Wrangler:
 
 ```powershell
 npx wrangler login

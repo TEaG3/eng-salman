@@ -152,13 +152,13 @@ async function __canvix_post(req: NextRequest, { params }: { params: Promise<{ d
     // client RETAINS failed batches, so this is what makes retries safe.
     let accepted = 0
     if (rows.length) {
-      const eventIds = rows.map((row) => row.eventId)
+      const eventIds = rows.map((row) => row.eventId).filter((id): id is string => typeof id === 'string')
       const existing = await db.designEvent.findMany({
         where: { designId, eventId: { in: eventIds } },
         select: { eventId: true },
       })
-      const existingIds = new Set(existing.map((row) => row.eventId))
-      const pending = rows.filter((row) => !existingIds.has(row.eventId))
+      const existingIds = new Set(existing.map((row) => row.eventId).filter((id): id is string => typeof id === 'string'))
+      const pending = rows.filter((row) => typeof row.eventId === 'string' && !existingIds.has(row.eventId))
       if (pending.length) {
         try {
           const result = await db.designEvent.createMany({ data: pending })

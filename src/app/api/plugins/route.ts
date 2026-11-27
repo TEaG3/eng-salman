@@ -255,7 +255,7 @@ async function __canvix_post(req: NextRequest) {
           where: { id: install.id },
           data: {
             version: existing.version,
-            manifest: existing.manifest,
+            manifest: existing.manifest as unknown as Prisma.InputJsonValue,
             enabled: existing.enabled,
           },
         }).catch(() => {})

@@ -57,6 +57,20 @@ function fail(msg) {
   process.exit(1)
 }
 
+// Prisma 6.19.3's `runtime = "cloudflare"` generator now emits a
+// direct ESM WebAssembly-module import (query_compiler_bg.wasm?module).
+// That is already the workerd-safe path: Wrangler compiles the module at
+// upload time, so the legacy base64/runtime-compilation rewrite below must
+// not run against it.
+if (/import\(["']\.\/query_compiler_bg\.wasm\?module["']\)/.test(source)) {
+  const generatedWasm = join(dirname(classTs), 'query_compiler_bg.wasm')
+  if (!existsSync(generatedWasm)) {
+    fail(`generated class.ts imports query_compiler_bg.wasm?module but the module file is missing at ${generatedWasm}`)
+  }
+  console.log('✓ patch-prisma-wasm: Prisma already emitted a workerd-safe ESM WASM module; no legacy patch needed')
+  process.exit(0)
+}
+
 // ── 1. patch class.ts: sync compile → async compile ──────────
 
 let source

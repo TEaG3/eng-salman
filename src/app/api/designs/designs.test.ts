@@ -11,9 +11,10 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+const folderFindFirst = vi.hoisted(() => vi.fn())
 const dbMock = vi.hoisted(() => ({
   design: { findMany: vi.fn(), create: vi.fn() },
-  $queryRawUnsafe: vi.fn(),
+  folder: { findFirst: folderFindFirst },
 }))
 vi.mock('@/lib/db', () => ({ db: dbMock }))
 
@@ -66,6 +67,7 @@ function get(opts: { user?: unknown; url?: string } = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  folderFindFirst.mockResolvedValue(null)
   // default: no anon cookie (individual tests override for browser
   // attribution scenarios — and MUST see this reset between tests)
   anonHashMock.mockReturnValue(null)
@@ -189,22 +191,24 @@ function postReq(opts: { user?: unknown; body?: unknown; origin?: string } = {})
 
 describe('GET /api/designs ?folder= (v0.14 D6)', () => {
   it("filters the list to the caller's own folder", async () => {
-    dbMock.$queryRawUnsafe.mockResolvedValueOnce([{ id: 'f1' }])
+    folderFindFirst.mockResolvedValueOnce({ id: 'f1' })
     dbMock.design.findMany.mockResolvedValue([])
     const res = await get({
       user: USER_A,
       url: 'http://canvix.test/api/designs?folder=f1',
     })
     expect(res.status).toBe(200)
-    // the ownership check scoped by the caller's attribution
-    expect(dbMock.$queryRawUnsafe.mock.calls[0][0]).toContain('FROM "Folder"')
-    expect(dbMock.$queryRawUnsafe.mock.calls[0][2]).toBe('user-a')
+    // the ownership check is an ORM query scoped by the caller's attribution
+    expect(folderFindFirst.mock.calls[0][0]).toEqual({
+      where: { id: 'f1', ownerId: 'user-a' },
+      select: { id: true },
+    })
     // the list where carries the folder filter
     expect(dbMock.design.findMany.mock.calls[0][0].where.folderId).toBe('f1')
   })
 
   it('a foreign folder id is a flat 404 — the list never runs', async () => {
-    dbMock.$queryRawUnsafe.mockResolvedValueOnce([]) // not the caller's
+    folderFindFirst.mockResolvedValueOnce(null) // not the caller's
     const res = await get({
       user: USER_A,
       url: 'http://canvix.test/api/designs?folder=f-foreign',
@@ -222,24 +226,26 @@ describe('GET /api/designs ?folder= (v0.14 D6)', () => {
   it('no folder param = All designs, no folder query at all', async () => {
     dbMock.design.findMany.mockResolvedValue([])
     await get()
-    expect(dbMock.$queryRawUnsafe).not.toHaveBeenCalled()
+    expect(folderFindFirst).not.toHaveBeenCalled()
     expect(dbMock.design.findMany.mock.calls[0][0].where.folderId).toBeUndefined()
   })
 
   it("scopes the folder check for anonymous callers by anonKey", async () => {
     readAnonToken.mockReturnValue('tok-1')
-    dbMock.$queryRawUnsafe.mockResolvedValueOnce([{ id: 'f1' }])
+    folderFindFirst.mockResolvedValueOnce({ id: 'f1' })
     dbMock.design.findMany.mockResolvedValue([])
     const res = await get({ url: 'http://canvix.test/api/designs?folder=f1' })
     expect(res.status).toBe(200)
-    expect(dbMock.$queryRawUnsafe.mock.calls[0][2]).toBeNull()
-    expect(dbMock.$queryRawUnsafe.mock.calls[0][3]).toBe('hash(tok-1)')
+    expect(folderFindFirst.mock.calls[0][0]).toEqual({
+      where: { id: 'f1', anonKey: 'hash(tok-1)' },
+      select: { id: true },
+    })
   })
 })
 
 describe('POST /api/designs folderId (v0.14 D6)', () => {
   it('creates the design filed into the caller own folder', async () => {
-    dbMock.$queryRawUnsafe.mockResolvedValueOnce([{ id: 'f1' }])
+    folderFindFirst.mockResolvedValueOnce({ id: 'f1' })
     dbMock.design.create.mockResolvedValueOnce({ id: 'd-new' })
     const res = await POST(postReq({
       user: USER_A,
@@ -250,7 +256,7 @@ describe('POST /api/designs folderId (v0.14 D6)', () => {
   })
 
   it('a foreign folderId is a flat 404 — nothing is created', async () => {
-    dbMock.$queryRawUnsafe.mockResolvedValueOnce([])
+    folderFindFirst.mockResolvedValueOnce(null)
     const res = await POST(postReq({
       user: USER_A,
       body: { name: 'Nope', folderId: 'f-foreign' },
@@ -263,7 +269,7 @@ describe('POST /api/designs folderId (v0.14 D6)', () => {
     dbMock.design.create.mockResolvedValueOnce({ id: 'd-root' })
     const res = await POST(postReq({ user: USER_A, body: { name: 'Root' } }))
     expect(res.status).toBe(201)
-    expect(dbMock.$queryRawUnsafe).not.toHaveBeenCalled()
+    expect(folderFindFirst).not.toHaveBeenCalled()
     expect(dbMock.design.create.mock.calls[0][0].data.folderId).toBeNull()
   })
 })

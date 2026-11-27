@@ -14,7 +14,7 @@ import { getSettings } from '@/lib/admin/config'
 import { getDesignProvenance, saveDesignProvenance, revalidateDesignProvenance } from '@/lib/design-provenance'
 
 // Normalise incoming pages payload (accepts object or legacy JSON string)
-// into a value suitable for the Postgres jsonb column.
+// into a value suitable for the Prisma JSON column.
 function toPages(value: unknown): Prisma.InputJsonValue {
   if (typeof value === 'string') {
     try { return JSON.parse(value) as Prisma.InputJsonValue } catch { return [] }

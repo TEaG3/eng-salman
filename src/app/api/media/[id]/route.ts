@@ -109,7 +109,7 @@ async function __canvix_put(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const contentHash = createHash('sha256').update(bytes).digest('hex')
-    const scope = ownerId ? { ownerId } : { anonKey: anonKey! }
+    const scope = ownerId ? { ownerId, anonKey: null } : { anonKey: anonKey! }
     const dupe = await db.media.findFirst({
       where: {
         contentHash,

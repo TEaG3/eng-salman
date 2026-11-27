@@ -34,7 +34,7 @@ TEa.G3; the original MIT license and upstream notices remain unchanged.
 
 ## نشر مِداد على Cloudflare Workers
 
-دليل النشر خطوة بخطوة: [docs/DEPLOY-CLOUDFLARE.md](docs/DEPLOY-CLOUDFLARE.md). بعد إعداد أسرار Cloudflare في GitHub، ينشر سير العمل النسخة التي اجتازت CI على الفرع `main`.
+دليل النشر خطوة بخطوة: [docs/DEPLOY-CLOUDFLARE.md](docs/DEPLOY-CLOUDFLARE.md). يحدّث GitHub فرع `production` فقط بعد نجاح CI، ثم يتولى Cloudflare Workers Builds النشر.
 
 ## الوضع الحالي للنسخة العامة
 

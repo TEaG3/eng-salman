@@ -57,8 +57,26 @@ jobs:
           }
 
       - name: Deploy MIDAD Worker
-        uses: cloudflare/wrangler-action@v3
+        id: deploy
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
+
+      - name: Publish the deployed URL
+        if: success()
+        shell: bash
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
+        run: |
+          if [[ -n "$DEPLOYMENT_URL" ]]; then
+            {
+              echo "## مِداد | MIDAD — تم النشر على Cloudflare"
+              echo
+              echo "رابط الموقع: $DEPLOYMENT_URL"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "MIDAD is live at: $DEPLOYMENT_URL"
+          else
+            echo "::warning::Cloudflare did not return a deployment URL. Check Workers & Pages > tea-g3 > Domains & Routes."
+          fi

@@ -85,12 +85,12 @@ async function __canvix_post(req: NextRequest) {
     // v0.14 (D1): quota — the attribution's kept-library bytes + this
     // upload must fit. In-flight (not yet finalized) rows count too, so
     // parallel uploads can't sail past the cap together.
-    const usedRows = await db.$queryRaw<{ used: bigint | number }[]>\`
+    const usedRows = await db.$queryRaw<{ used: bigint | number }[]>`
       SELECT COALESCE(SUM("size"), 0) AS used FROM "Media"
       WHERE ("keepInLibrary" = true OR "finalizedAt" IS NULL) AND (
         ("ownerId" = ${ownerId} AND ${ownerId} IS NOT NULL) OR
         ("anonKey" = ${anonKey} AND ${anonKey} IS NOT NULL))
-    \`
+    `
     const used = Number(usedRows[0]?.used ?? 0)
     if (used + Math.round(size) > QUOTA_BYTES) {
       return NextResponse.json(

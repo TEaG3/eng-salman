@@ -9,7 +9,7 @@ export const runtime = 'nodejs'
 
 function sanitizeName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
-  const trimmed = raw.replace(/[\\/]|\.\./g, '').trim().slice(0, 200)
+  const trimmed = raw.replace(/[\\/]|\.{2,}/g, '').trim().slice(0, 200)
   return trimmed || null
 }
 

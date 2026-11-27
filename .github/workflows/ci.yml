@@ -167,8 +167,8 @@ jobs:
       - name: Run Playwright stock-video suite (mock provider)
         run: npx playwright test -c playwright.stockvideo.config.ts
 
-      - name: Upload Playwright traces (on failure)
-        if: failure()
+      - name: Upload Playwright traces (on failure or cancellation)
+        if: ${{ always() && (failure() || cancelled()) }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-failures
@@ -235,8 +235,8 @@ jobs:
           tests/e2e/clipboard.spec.ts
           tests/e2e/distribute.spec.ts
 
-      - name: Upload canvas Playwright traces (on failure)
-        if: failure()
+      - name: Upload canvas Playwright traces (on failure or cancellation)
+        if: ${{ always() && (failure() || cancelled()) }}
         uses: actions/upload-artifact@v7
         with:
           name: canvas-playwright-failures

@@ -9,7 +9,7 @@ import { pluginServeCsp } from '@/lib/security/plugin-csp'
 
 // ─────────────────────────────────────────────────────────────
 // GET /api/plugins/<installId>/serve/<path> — the plugin asset
-// route (research §4.2/§4.6). Files are served from the Postgres
+// route (research §4.2/§4.6). Files are served from the D1
 // snapshot (sha256-pinned at install); the runtime never fetches.
 //
 // Every response carries the per-manifest CSP built by

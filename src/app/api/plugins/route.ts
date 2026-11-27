@@ -226,7 +226,15 @@ async function __canvix_post(req: NextRequest) {
         },
         include: { assets: { select: { path: true, sha256: true } } },
       })
-      return row
+      return NextResponse.json(
+        {
+          install: installSummary(row),
+          files: row.assets.map((a) => ({ path: a.path, sha256: a.sha256 })),
+          networkOrigins,
+          totalBytes,
+        },
+        { status: 201 },
+      )
     } catch (error) {
       // Best-effort compensation: restore the previous install if the new
       // snapshot could not be written completely.
@@ -256,16 +264,6 @@ async function __canvix_post(req: NextRequest) {
       }
       throw error
     }
-
-    return NextResponse.json(
-      {
-        install: installSummary(row),
-        files: row.assets.map((a) => ({ path: a.path, sha256: a.sha256 })),
-        networkOrigins,
-        totalBytes,
-      },
-      { status: 201 },
-    )
   } catch (error) {
     return dbErrorResponse(error, 'POST /api/plugins')
   }

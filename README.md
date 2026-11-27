@@ -32,6 +32,10 @@ Anonymous designs are associated with the creating browser and can be shared by 
 No watermarks, no paywalls. MIDAD is the public-facing product name, maintained by
 TEa.G3; the original MIT license and upstream notices remain unchanged.
 
+## نشر مِداد على Cloudflare Workers
+
+دليل النشر خطوة بخطوة: [docs/DEPLOY-CLOUDFLARE.md](docs/DEPLOY-CLOUDFLARE.md). بعد إعداد أسرار Cloudflare في GitHub، ينشر سير العمل النسخة التي اجتازت CI على الفرع `main`.
+
 ## الوضع الحالي للنسخة العامة
 
 - **دون حسابات أو تسجيل دخول:** واجهتا الدخول والتسجيل معطلتان، كما أن واجهات API الخاصة بهما ترفض الطلبات افتراضياً.

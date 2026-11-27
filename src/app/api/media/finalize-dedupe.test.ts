@@ -79,9 +79,9 @@ describe('PUT /api/media/[id] finalize (D1)', () => {
     expect(dupeWhere).toMatchObject({
       id: { not: 'm-new' },
       ownerId: 'user-a',
-      anonKey: null,
       finalizedAt: { not: null },
     })
+    expect(dupeWhere).not.toHaveProperty('anonKey')
     expect(dupeWhere.contentHash).toBe(createHash('sha256').update(BYTES).digest('hex'))
   })
 

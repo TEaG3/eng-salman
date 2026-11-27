@@ -55,7 +55,7 @@ npx wrangler secret put DATABASE_URL
 
 ## 5. فحص النشر
 
-افتح رابط Worker من صفحة **Workers & Pages → tea-g3 → Settings / Domains & Routes**، ثم أضف المسار:
+مع `workers_dev: true` سيظهر رابط عام بصيغة `https://tea-g3.<account-subdomain>.workers.dev` (يجب تفعيل نطاق `workers.dev` لحسابك من لوحة Cloudflare أولاً). سيطبع GitHub Actions رابط النشر في ملخص التشغيل. كما يمكنك نسخه من **Workers & Pages → tea-g3 → Settings → Domains & Routes**. افتح الرابط وأضف المسار:
 
 ```
 /api/health

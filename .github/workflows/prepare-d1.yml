@@ -54,6 +54,33 @@ jobs:
           npx wrangler d1 execute midad-db --local --command="SELECT COUNT(*) AS tables FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
           npx wrangler d1 execute midad-db --local --command="SELECT name, applied_at FROM d1_migrations;"
 
+      - name: Typecheck application
+        run: npm run typecheck
+
+      - name: Lint application
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build and launch local Cloudflare Worker preview
+        run: |
+          npm run preview > /tmp/midad-preview.log 2>&1 &
+          PREVIEW_PID=$!
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8787/api/health > /tmp/midad-health.json; then
+              cat /tmp/midad-health.json
+              node -e "const h=require('/tmp/midad-health.json'); if(h.ok!==true) { console.error('health check not green:',h); process.exit(1) }"
+              echo "Cloudflare local preview health is green."
+              kill $PREVIEW_PID 2>/dev/null || true
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Preview did not become healthy. Logs:"
+          cat /tmp/midad-preview.log
+          exit 1
+
       - name: Commit generated migration and lockfile
         run: |
           git config user.name "github-actions[bot]"

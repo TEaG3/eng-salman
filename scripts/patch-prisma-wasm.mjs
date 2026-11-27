@@ -57,6 +57,15 @@ function fail(msg) {
   process.exit(1)
 }
 
+// ── 1. patch class.ts: sync compile → async compile ──────────
+
+let source
+try {
+  source = readFileSync(classTs, 'utf8')
+} catch (err) {
+  fail(`cannot read ${classTs} — run \`prisma generate\` first. (${err.message})`)
+}
+
 // Prisma 6.19.3's `runtime = "cloudflare"` generator now emits a
 // direct ESM WebAssembly-module import (query_compiler_bg.wasm?module).
 // That is already the workerd-safe path: Wrangler compiles the module at
@@ -69,15 +78,6 @@ if (/import\(["']\.\/query_compiler_bg\.wasm\?module["']\)/.test(source)) {
   }
   console.log('✓ patch-prisma-wasm: Prisma already emitted a workerd-safe ESM WASM module; no legacy patch needed')
   process.exit(0)
-}
-
-// ── 1. patch class.ts: sync compile → async compile ──────────
-
-let source
-try {
-  source = readFileSync(classTs, 'utf8')
-} catch (err) {
-  fail(`cannot read ${classTs} — run \`prisma generate\` first. (${err.message})`)
 }
 
 const SYNC_COMPILE = 'return new WebAssembly.Module(wasmArray)'

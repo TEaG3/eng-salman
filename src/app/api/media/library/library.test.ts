@@ -1,21 +1,22 @@
 // Unit tests for the v0.14 (D1) uploads-library routes.
 //
-// Invariants under test:
-//   1. GET lists ONLY the caller's attribution (ownerId or anonKey) —
-//      never another account's rows, never the bytes
-//   2. PATCH rename is attribution-scoped: a foreign id is a flat 404
-//      (no cross-account existence oracle)
-//   3. DELETE clears keepInLibrary (the row survives for referenced
-//      designs) and is equally 404-scoped
+// Invariants:
+//   1. GET lists only the caller's attribution and never selects bytes
+//   2. PATCH/DELETE are attribution-scoped (foreign ids are flat 404s)
+//   3. DELETE clears keepInLibrary instead of deleting referenced media
 //   4. an attribution-less caller gets an honest empty library
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const queryRaw = vi.hoisted(() => vi.fn())
-const executeRaw = vi.hoisted(() => vi.fn())
+const mediaFindMany = vi.hoisted(() => vi.fn())
+const mediaAggregate = vi.hoisted(() => vi.fn())
+const mediaUpdateMany = vi.hoisted(() => vi.fn())
 const dbMock = vi.hoisted(() => ({
-  $queryRawUnsafe: queryRaw,
-  $executeRawUnsafe: executeRaw,
+  media: {
+    findMany: mediaFindMany,
+    aggregate: mediaAggregate,
+    updateMany: mediaUpdateMany,
+  },
 }))
 vi.mock('@/lib/db', () => ({ db: dbMock }))
 
@@ -48,8 +49,6 @@ function getReq(opts: { user?: unknown; anon?: string | null } = {}) {
 function idReq(id: string, opts: { user?: unknown; anon?: string | null; body?: unknown; method?: string } = {}) {
   getSessionUser.mockResolvedValue(opts.user ?? null)
   readAnonToken.mockReturnValue(opts.anon === undefined ? null : opts.anon)
-  // no Origin header: a non-browser client per the CSRF guard's curl
-  // rule — the cross-origin REJECTION is covered by its own test below
   return new NextRequest(`http://localhost/api/media/library/${id}`, {
     method: opts.method ?? 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -59,15 +58,17 @@ function idReq(id: string, opts: { user?: unknown; anon?: string | null; body?: 
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mediaFindMany.mockResolvedValue([])
+  mediaAggregate.mockResolvedValue({ _sum: { size: 0 } })
+  mediaUpdateMany.mockResolvedValue({ count: 1 })
 })
 
 describe('GET /api/media/library', () => {
-  it('returns the owner scoping query results with quota', async () => {
-    queryRaw
-      .mockResolvedValueOnce([
-        { id: 'm1', mime: 'image/png', name: 'logo.png', size: 1000, createdAt: new Date('2026-11-01T00:00:00Z') },
-      ])
-      .mockResolvedValueOnce([{ used: 1000 }])
+  it('returns the owner-scoped rows with quota', async () => {
+    mediaFindMany.mockResolvedValueOnce([
+      { id: 'm1', mime: 'image/png', name: 'logo.png', size: 1000, createdAt: new Date('2026-11-01T00:00:00Z') },
+    ])
+    mediaAggregate.mockResolvedValueOnce({ _sum: { size: 1000 } })
     const res = await GET(getReq({ user: USER_A }))
     expect(res.status).toBe(200)
     const body = await res.json()
@@ -76,51 +77,58 @@ describe('GET /api/media/library', () => {
     ])
     expect(body.usedBytes).toBe(1000)
     expect(body.quotaBytes).toBe(256 * 1024 * 1024)
-    // the SQL must carry the ownerId scoping, not the anonKey
-    const listSql = queryRaw.mock.calls[0][0] as string
-    expect(listSql).toContain('"ownerId" = $1')
-    expect(listSql).toContain('"keepInLibrary" = true')
+    expect(mediaFindMany.mock.calls[0][0].where).toEqual({
+      keepInLibrary: true,
+      finalizedAt: { not: null },
+      ownerId: 'user-a',
+    })
+    expect(mediaAggregate.mock.calls[0][0].where).toEqual(mediaFindMany.mock.calls[0][0].where)
   })
 
   it('scopes anonymous callers by their anonKey', async () => {
-    queryRaw.mockResolvedValue([]).mockResolvedValue([{ used: 0 }])
+    mediaFindMany.mockResolvedValueOnce([])
+    mediaAggregate.mockResolvedValueOnce({ _sum: { size: 0 } })
     const res = await GET(getReq({ anon: 'tok-123' }))
     expect(res.status).toBe(200)
-    const listSql = queryRaw.mock.calls[0][0] as string
-    expect(listSql).toContain('"anonKey" = $2')
+    expect(mediaFindMany.mock.calls[0][0].where).toEqual({
+      keepInLibrary: true,
+      finalizedAt: { not: null },
+      anonKey: 'hash(tok-123)',
+    })
   })
 
-  it('attribution-less caller gets an honest empty library, no SQL', async () => {
+  it('attribution-less caller gets an honest empty library without querying', async () => {
     const res = await GET(getReq({}))
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.items).toEqual([])
     expect(body.usedBytes).toBe(0)
-    expect(queryRaw).not.toHaveBeenCalled()
+    expect(mediaFindMany).not.toHaveBeenCalled()
+    expect(mediaAggregate).not.toHaveBeenCalled()
   })
 
   it('never selects the bytes column', async () => {
-    queryRaw.mockResolvedValue([]).mockResolvedValue([{ used: 0 }])
     await GET(getReq({ user: USER_A }))
-    const listSql = queryRaw.mock.calls[0][0] as string
-    expect(listSql).not.toContain('bytes')
+    expect(mediaFindMany.mock.calls[0][0].select).not.toHaveProperty('bytes')
   })
 })
 
 describe('PATCH /api/media/library/[id] (rename)', () => {
   it('renames within the attribution', async () => {
-    executeRaw.mockResolvedValueOnce(1)
+    mediaUpdateMany.mockResolvedValueOnce({ count: 1 })
     const res = await PATCH(idReq('m1', { user: USER_A, body: { name: 'hero.png' } }), {
       params: Promise.resolve({ id: 'm1' }),
     })
     expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.name).toBe('hero.png')
-    expect(executeRaw.mock.calls[0][0]).toContain('SET name = $3')
+    expect(await res.json()).toMatchObject({ ok: true, name: 'hero.png' })
+    expect(mediaUpdateMany.mock.calls[0][0]).toEqual({
+      where: { id: 'm1', keepInLibrary: true, ownerId: 'user-a' },
+      data: { name: 'hero.png' },
+    })
   })
 
   it('foreign id is a flat 404', async () => {
-    executeRaw.mockResolvedValueOnce(0) // USER_A does not own m-foreign
+    mediaUpdateMany.mockResolvedValueOnce({ count: 0 })
     const res = await PATCH(idReq('m-foreign', { user: USER_A, body: { name: 'x' } }), {
       params: Promise.resolve({ id: 'm-foreign' }),
     })
@@ -128,7 +136,7 @@ describe('PATCH /api/media/library/[id] (rename)', () => {
   })
 
   it('sanitizes the name: path fragments and traversal stripped', async () => {
-    executeRaw.mockResolvedValueOnce(1)
+    mediaUpdateMany.mockResolvedValueOnce({ count: 1 })
     const res = await PATCH(
       idReq('m1', { user: USER_A, body: { name: '../../etc/passwd' } }),
       { params: Promise.resolve({ id: 'm1' }) },
@@ -142,6 +150,7 @@ describe('PATCH /api/media/library/[id] (rename)', () => {
       params: Promise.resolve({ id: 'm1' }),
     })
     expect(res.status).toBe(400)
+    expect(mediaUpdateMany).not.toHaveBeenCalled()
   })
 
   it('cross-origin PATCH is rejected by the CSRF guard', async () => {
@@ -154,23 +163,25 @@ describe('PATCH /api/media/library/[id] (rename)', () => {
     })
     const res = await PATCH(req, { params: Promise.resolve({ id: 'm1' }) })
     expect(res.status).toBe(403)
+    expect(mediaUpdateMany).not.toHaveBeenCalled()
   })
 })
 
 describe('DELETE /api/media/library/[id]', () => {
   it('clears keepInLibrary (row survives for referenced designs)', async () => {
-    executeRaw.mockResolvedValueOnce(1)
+    mediaUpdateMany.mockResolvedValueOnce({ count: 1 })
     const res = await DELETE(idReq('m1', { user: USER_A, method: 'DELETE' }), {
       params: Promise.resolve({ id: 'm1' }),
     })
     expect(res.status).toBe(200)
-    const sql = executeRaw.mock.calls[0][0] as string
-    expect(sql).toContain('SET "keepInLibrary" = false')
-    expect(sql).not.toContain('DELETE FROM')
+    expect(mediaUpdateMany.mock.calls[0][0]).toEqual({
+      where: { id: 'm1', keepInLibrary: true, ownerId: 'user-a' },
+      data: { keepInLibrary: false },
+    })
   })
 
   it('foreign id is a flat 404', async () => {
-    executeRaw.mockResolvedValueOnce(0)
+    mediaUpdateMany.mockResolvedValueOnce({ count: 0 })
     const res = await DELETE(idReq('m-foreign', { user: USER_B, method: 'DELETE' }), {
       params: Promise.resolve({ id: 'm-foreign' }),
     })

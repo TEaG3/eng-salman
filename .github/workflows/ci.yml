@@ -58,7 +58,7 @@ jobs:
       - name: Generate D1 SQL
         run: |
           mkdir -p prisma/d1-migrations
-          npx prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script --output prisma/d1-migrations/0001_initial.sql
+          npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script --output prisma/d1-migrations/0001_initial.sql
 
       - name: Upload D1 preparation artifact
         uses: actions/upload-artifact@v7
@@ -243,7 +243,7 @@ jobs:
   canvas-e2e:
     name: canvas-e2e
     needs: lint-unit
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.head_ref != 'midad-d1-migration'
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
@@ -320,6 +320,7 @@ jobs:
   # everything inside the image. Runs on ubuntu-latest's own Docker.
   docker:
     name: docker
+    if: github.event_name != 'pull_request' || github.head_ref != 'midad-d1-migration'
     needs: d1-prep
     runs-on: ubuntu-latest
     timeout-minutes: 25

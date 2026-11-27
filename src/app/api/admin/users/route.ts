@@ -24,7 +24,7 @@ async function __canvix_get(req: NextRequest) {
     // mode: 'insensitive' is the honest fix, no lowercasing games.
     const q = (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 64)
     const page = Math.max(0, Math.min(Number(req.nextUrl.searchParams.get('page')) || 0, 500))
-    const where = q ? { username: { contains: q, mode: 'insensitive' as const } } : {}
+    const where = q ? { username: { contains: q } } : {}
 
     const [total, users] = await Promise.all([
       db.user.count({ where }),
@@ -41,18 +41,31 @@ async function __canvix_get(req: NextRequest) {
     const designCounts = new Map<string, number>()
     const sessionInfo = new Map<string, { active: number; last: Date | null }>()
     if (ids.length) {
-      const [dRows, sRows] = await Promise.all([
-        db.$queryRaw<{ id: string; n: number }[]>`
-          SELECT "ownerId" AS id, COUNT(*)::int AS n FROM "Design"
-          WHERE "ownerId" = ANY(${ids}::text[]) AND "deletedAt" IS NULL GROUP BY "ownerId"`,
-        db.$queryRaw<{ id: string; active: number; last: Date | null }[]>`
-          SELECT "userId" AS id,
-            COUNT(*) FILTER (WHERE "expiresAt" > now())::int AS active,
-            MAX("createdAt") AS last
-          FROM "Session" WHERE "userId" = ANY(${ids}::text[]) GROUP BY "userId"`,
+      const [designGroups, activeGroups, lastGroups] = await Promise.all([
+        db.design.groupBy({
+          by: ['ownerId'],
+          where: { ownerId: { in: ids }, deletedAt: null },
+          _count: { _all: true },
+        }),
+        db.session.groupBy({
+          by: ['userId'],
+          where: { userId: { in: ids }, expiresAt: { gt: new Date() } },
+          _count: { _all: true },
+        }),
+        db.session.groupBy({
+          by: ['userId'],
+          where: { userId: { in: ids } },
+          _max: { createdAt: true },
+        }),
       ])
-      for (const r of dRows) designCounts.set(r.id, r.n)
-      for (const r of sRows) sessionInfo.set(r.id, { active: r.active, last: r.last })
+      for (const r of designGroups) {
+        if (r.ownerId) designCounts.set(r.ownerId, r._count._all)
+      }
+      const activeByUser = new Map(activeGroups.map((r) => [r.userId, r._count._all]))
+      const lastByUser = new Map(lastGroups.map((r) => [r.userId, r._max.createdAt]))
+      for (const id of ids) {
+        sessionInfo.set(id, { active: activeByUser.get(id) ?? 0, last: lastByUser.get(id) ?? null })
+      }
     }
 
     return NextResponse.json({

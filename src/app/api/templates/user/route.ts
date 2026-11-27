@@ -19,7 +19,7 @@ export const maxDuration = 30
 // Attribution mirrors designs exactly: owning account OR the anon
 // cookie hash. Pages pass the same structural validation as design
 // saves. Quota: 50 templates per attribution (a template is a full
-// document — the cap keeps Postgres jsonb honest).
+// document — the cap keeps the JSON payload bounded).
 
 const MAX_TEMPLATES = 50
 

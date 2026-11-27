@@ -7,20 +7,9 @@ import { withLogging } from '@/lib/observability'
 
 export const runtime = 'nodejs'
 
-// ── v0.14 (D1): uploads library item management ──────────────
-//   PATCH  /api/media/library/[id] { name }  — rename
-//   DELETE /api/media/library/[id]           — remove from the library
-//
-// Ownership: the row's attribution (ownerId / anonKey) must match the
-// caller's; anything else is a flat 404 (no existence oracle across
-// accounts). DELETE only clears keepInLibrary — the bytes survive while
-// any design still references them (the orphan GC's referenced-check
-// protects them); unreferenced rows are reclaimed by the GC after its
-// grace period, exactly like a deleted design's media always was.
-
 function sanitizeName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
-  const trimmed = raw.replace(/[\\/]|\.\./g, '').trim().slice(0, 200)
+  const trimmed = raw.replace(/[\\\\/]|\\.\\./g, '').trim().slice(0, 200)
   return trimmed || null
 }
 
@@ -38,15 +27,12 @@ async function __canvix_patch(req: NextRequest, { params }: { params: Promise<{ 
     const anonKey = user ? null : token ? anonKeyHash(token) : null
     if (!ownerId && !anonKey) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
 
-    const updated = await db.$executeRawUnsafe(
-      `UPDATE "Media" SET name = $3 WHERE id = $1 AND "keepInLibrary" = true AND (
-        ("ownerId" = $2 AND $2 IS NOT NULL) OR ("anonKey" = $4 AND $4 IS NOT NULL))`,
-      id,
-      ownerId,
-      name,
-      anonKey,
-    )
-    if (updated === 0) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
+    const scope = ownerId ? { ownerId } : { anonKey: anonKey! }
+    const updated = await db.media.updateMany({
+      where: { id, keepInLibrary: true, ...scope },
+      data: { name },
+    })
+    if (updated.count === 0) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
     return NextResponse.json({ ok: true, name })
   } catch (error) {
     console.error('[media/library rename] failed', error)
@@ -64,14 +50,12 @@ async function __canvix_delete(req: NextRequest, { params }: { params: Promise<{
     const anonKey = user ? null : token ? anonKeyHash(token) : null
     if (!ownerId && !anonKey) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
 
-    const updated = await db.$executeRawUnsafe(
-      `UPDATE "Media" SET "keepInLibrary" = false WHERE id = $1 AND "keepInLibrary" = true AND (
-        ("ownerId" = $2 AND $2 IS NOT NULL) OR ("anonKey" = $3 AND $3 IS NOT NULL))`,
-      id,
-      ownerId,
-      anonKey,
-    )
-    if (updated === 0) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
+    const scope = ownerId ? { ownerId } : { anonKey: anonKey! }
+    const updated = await db.media.updateMany({
+      where: { id, keepInLibrary: true, ...scope },
+      data: { keepInLibrary: false },
+    })
+    if (updated.count === 0) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
     return NextResponse.json({ ok: true })
   } catch (error) {
     console.error('[media/library delete] failed', error)

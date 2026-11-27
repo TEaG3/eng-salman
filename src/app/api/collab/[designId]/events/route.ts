@@ -152,8 +152,37 @@ async function __canvix_post(req: NextRequest, { params }: { params: Promise<{ d
     // client RETAINS failed batches, so this is what makes retries safe.
     let accepted = 0
     if (rows.length) {
-      const r = await db.designEvent.createMany({ data: rows, skipDuplicates: true })
-      accepted = r.count
+      const eventIds = rows.map((row) => row.eventId)
+      const existing = await db.designEvent.findMany({
+        where: { designId, eventId: { in: eventIds } },
+        select: { eventId: true },
+      })
+      const existingIds = new Set(existing.map((row) => row.eventId))
+      const pending = rows.filter((row) => !existingIds.has(row.eventId))
+      if (pending.length) {
+        try {
+          const result = await db.designEvent.createMany({ data: pending })
+          accepted = result.count
+        } catch (error) {
+          // A concurrent flush may insert one of the same unique event IDs
+          // after the pre-read. D1/SQLite does not support skipDuplicates,
+          // so retry individually and ignore only P2002 duplicates.
+          if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+            throw error
+          }
+          for (const row of pending) {
+            try {
+              await db.designEvent.create({ data: row })
+              accepted += 1
+            } catch (insertError) {
+              if (insertError instanceof Prisma.PrismaClientKnownRequestError && insertError.code === 'P2002') {
+                continue
+              }
+              throw insertError
+            }
+          }
+        }
+      }
     }
 
     // touch presence so an active editor stays "online" even between heartbeats.

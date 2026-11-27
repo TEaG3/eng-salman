@@ -35,11 +35,7 @@ jobs:
       - name: Generate Prisma client
         run: ./node_modules/.bin/prisma generate
 
-      - name: Inspect generated Prisma WASM loader
-        run: |
-          grep -n -A28 -B6 -E 'getQueryCompilerWasmModule|decodeBase64AsWasm|WebAssembly|wasmBase64' src/generated/prisma/internal/class.ts | head -180
-
-      - name: Patch Prisma WASM for workerd
+      - name: Verify/patch Prisma WASM for workerd
         run: node scripts/patch-prisma-wasm.mjs
 
       - name: Generate initial D1 migration

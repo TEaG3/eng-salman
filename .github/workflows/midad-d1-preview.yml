@@ -28,7 +28,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run build
-      - run: npx wrangler deploy --config wrangler.midad-preview.jsonc
+      - name: Seed D1 template library
+        run: npx tsx scripts/d1-seed.ts
+        env:
+          MIDAD_D1_DATABASE_ID: 65cca51f-5ac0-4123-92b8-c1938a0c721b
+      - run: npx wrangler deploy
       - name: Verify preview health
         run: |
           for i in $(seq 1 30); do

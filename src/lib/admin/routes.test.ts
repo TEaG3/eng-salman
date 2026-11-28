@@ -254,15 +254,15 @@ describe('PUT /api/admin/config × providers section (v0.16.2 A2)', () => {
 
   it('keeps a stored key when the payload omits it (write-only credential)', async () => {
     dbMock.session.findUnique.mockResolvedValue(ADMIN_SESSION)
-    dbMock.appConfig.findMany.mockResolvedValue([
-      {
-        key: 'ai.providers',
-        value: {
-          providers: [{ id: 'pnvidia', label: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1', apiKey: 'nvapi-stored' }],
-          slots: {},
-        },
-      },
-    ])
+    const rows = new Map<string, unknown>([['ai.providers', {
+      providers: [{ id: 'pnvidia', label: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1', apiKey: 'nvapi-stored' }],
+      slots: {},
+    }]])
+    dbMock.appConfig.findMany.mockImplementation(async () => [...rows.entries()].map(([key, value]) => ({ key, value })))
+    dbMock.appConfig.upsert.mockImplementation(async (args: { where: { key: string }; create: { value: unknown } }) => {
+      rows.set(args.where.key, args.create.value)
+      return {}
+    })
     const res = await configPut(
       req('http://localhost/api/admin/config', {
         method: 'PUT',
@@ -275,9 +275,10 @@ describe('PUT /api/admin/config × providers section (v0.16.2 A2)', () => {
       })
     )
     expect(res.status).toBe(200)
-    const upsertArg = dbMock.appConfig.upsert.mock.calls.find((c) => c[0].where.key === 'ai.providers')?.[0]
-    expect(JSON.stringify(upsertArg)).toContain('nvapi-stored')
-    expect(JSON.stringify(upsertArg)).toContain('renamed')
+    const stored = rows.get('ai.providers') as { providers: { label: string; apiKey: string }[] }
+    expect(stored.providers[0].label).toBe('NVIDIA NIM (renamed)')
+    expect(stored.providers[0].apiKey).toMatch(/^enc:v1:/)
+    expect(stored.providers[0].apiKey).not.toBe('nvapi-stored')
   })
 
   it('rejects slots that reference a provider not in the list', async () => {
@@ -363,21 +364,27 @@ describe('GET/PUT /api/admin/config × stock section (v0.16.5 A5)', () => {
     })
     const res = await configPut(req('http://localhost/api/admin/config', { method: 'PUT', body: { stock: { pexels: 'new-pexels-key-1234' } } }))
     expect(res.status).toBe(200)
-    expect(dbMock.appConfig.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { key: 'stock.providers' }, create: { key: 'stock.providers', value: { pexels: 'new-pexels-key-1234', pixabay: 'keep-me' } } })
-    )
-    const body = (await res.json()) as { stock: { providers: { pexels: { keyMasked: string } } } }
+    const stored = rows.get('stock.providers') as Record<string, string>
+    expect(stored.pexels).toMatch(/^enc:v1:/)
+    expect(stored.pixabay).toMatch(/^enc:v1:/)
+    const body = (await res.json()) as { stock: { providers: Record<string, { set: boolean; source: string | null; keyMasked: string | null }> } }
     expect(body.stock.providers.pexels.keyMasked).toBe('new-…1234')
+    expect(body.stock.providers.pixabay).toMatchObject({ set: true, source: 'db' })
   })
 
   it('PUT stock null clears one connector (env fallback restored)', async () => {
     dbMock.session.findUnique.mockResolvedValue(ADMIN_SESSION)
-    dbMock.appConfig.findMany.mockResolvedValue([{ key: 'stock.providers', value: { pexels: 'old', pixabay: 'keep' } }])
+    const rows = new Map<string, unknown>([['stock.providers', { pexels: 'old', pixabay: 'keep' }]])
+    dbMock.appConfig.findMany.mockImplementation(async () => [...rows.entries()].map(([key, value]) => ({ key, value })))
+    dbMock.appConfig.upsert.mockImplementation(async (args: { where: { key: string }; create: { value: unknown } }) => {
+      rows.set(args.where.key, args.create.value)
+      return {}
+    })
     const res = await configPut(req('http://localhost/api/admin/config', { method: 'PUT', body: { stock: { pexels: null } } }))
     expect(res.status).toBe(200)
-    expect(dbMock.appConfig.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ create: { key: 'stock.providers', value: { pixabay: 'keep' } } })
-    )
+    const stored = rows.get('stock.providers') as Record<string, string>
+    expect(stored.pexels).toBeUndefined()
+    expect(stored.pixabay).toMatch(/^enc:v1:/)
   })
 
   it('PUT stock rejects garbage (wrong types, oversize)', async () => {

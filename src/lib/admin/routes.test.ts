@@ -275,7 +275,7 @@ describe('PUT /api/admin/config × providers section (v0.16.2 A2)', () => {
       })
     )
     expect(res.status).toBe(200)
-    const upsertArg = dbMock.appConfig.upsert.mock.calls.find((c) => c[0].where.key === 'ai.providers')?.[0]
+    const upsertArg = dbMock.appConfig.upsert.mock.calls.filter((c) => c[0].where.key === 'ai.providers').at(-1)?.[0]
     const storedProvider = upsertArg?.create?.value?.providers?.[0]
     expect(storedProvider?.apiKey).toEqual(expect.stringMatching(/^enc:v1:/))
     expect(storedProvider?.apiKey).not.toBe('nvapi-stored')

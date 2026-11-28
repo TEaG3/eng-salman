@@ -99,8 +99,8 @@ jobs:
           CLOUDFLARE_D1_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::warning::CLOUDFLARE_API_TOKEN is not configured; isolated remote preview deployment was skipped."
-            exit 0
+            echo "::error::CLOUDFLARE_API_TOKEN is required for isolated remote D1 preview deployment; configure the GitHub Actions secret before this acceptance gate can pass."
+            exit 1
           fi
           npx wrangler d1 migrations apply midad-db --remote --config wrangler.preview.jsonc
           npm run db:seed

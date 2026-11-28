@@ -112,7 +112,7 @@ export async function openCredential(stored: string): Promise<OpenCredentialResu
   const ciphertext = payload.subarray(12)
   const key = await importMasterKey()
   const plaintext = await cryptoApi().subtle.decrypt(
-    { name: 'AES-GCM', iv, additionalData: AAD, tagLength: 128 },
+    { name: 'AES-GCM', iv: toArrayBuffer(iv), additionalData: toArrayBuffer(AAD), tagLength: 128 },
     key,
     toArrayBuffer(ciphertext),
   )

@@ -30,7 +30,7 @@ jobs:
       - name: Verify preview health
         run: |
           for i in $(seq 1 30); do
-            BODY=$(curl -fsS https://midad-d1-preview.${{ secrets.CLOUDFLARE_WORKERS_SUBDOMAIN }}.workers.dev/api/health 2>/dev/null) && break
+            BODY=$(curl -fsS https://midad-d1-preview.hsaaen4569.workers.dev/api/health 2>/dev/null) && break
             sleep 2
           done
           echo "health: $BODY"

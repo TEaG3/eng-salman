@@ -81,6 +81,44 @@ async function waitForTextRendered(page: Page) {
   )
 }
 
+/** Return the visible center of the dark text pixels in CSS viewport coordinates.
+ * This avoids tapping the page center when the text's glyph bounds are smaller. */
+async function renderedTextCenter(page: Page): Promise<{ x: number; y: number }> {
+  return page.evaluate(() => {
+    const scope = document.querySelector('main[aria-label="Design canvas"]')
+    const canvases = Array.from((scope ?? document).querySelectorAll('canvas'))
+    const canvas = canvases.reduce<HTMLCanvasElement | null>(
+      (best, item) => (!best || item.width * item.height > best.width * best.height ? item : best),
+      null,
+    )
+    if (!canvas) throw new Error('Konva canvas not found')
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Konva 2D context unavailable')
+    const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
+    let minX = width
+    let minY = height
+    let maxX = -1
+    let maxY = -1
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4
+        if (data[i] === 0x1f && data[i + 1] === 0x22 && data[i + 2] === 0x26 && data[i + 3] > 0) {
+          minX = Math.min(minX, x)
+          minY = Math.min(minY, y)
+          maxX = Math.max(maxX, x)
+          maxY = Math.max(maxY, y)
+        }
+      }
+    }
+    if (maxX < 0) throw new Error('Rendered text pixels not found')
+    const rect = canvas.getBoundingClientRect()
+    return {
+      x: rect.left + ((minX + maxX) / 2) * (rect.width / width),
+      y: rect.top + ((minY + maxY) / 2) * (rect.height / height),
+    }
+  })
+}
+
 async function docTexts(page: Page, designId: string): Promise<string[]> {
   const res = await page.request.get(`/api/designs/${designId}`)
   expect(res.status()).toBe(200)
@@ -217,8 +255,8 @@ test.describe('MIDAD mobile touch targets', () => {
 
     const canvas = page.getByTestId('canvas-stage')
     await expect(canvas).toHaveAttribute('data-touch-handle-size', '18')
-    const box = (await page.getByLabel('Design canvas').boundingBox())!
-    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    const target = await renderedTextCenter(page)
+    await page.touchscreen.tap(target.x, target.y)
 
     const toolbar = page.locator('[data-toolbar-variant="mobile"]')
     await expect(toolbar).toBeVisible({ timeout: 10_000 })

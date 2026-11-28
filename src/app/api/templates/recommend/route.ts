@@ -67,12 +67,17 @@ async function __post(req: NextRequest) {
 
   // Local scoring is always available. A configured text model may reorder
   // these candidates, but it cannot invent a template or change its metadata.
-  const user = await getSessionUser(req)
-  const provider = await getClientForSlotForUser('text', user?.id ?? null)
+  let provider: Awaited<ReturnType<typeof getClientForSlotForUser>> = null
+  try {
+    const user = await getSessionUser(req)
+    provider = await getClientForSlotForUser('text', user?.id ?? null)
+  } catch {
+    provider = null
+  }
   if (provider) {
     try {
       const completion = await provider.zai.chat.completions.create({
-        model: provider.model,
+        model: provider.model ?? 'glm-4.7',
         messages: [
           {
             role: 'system',

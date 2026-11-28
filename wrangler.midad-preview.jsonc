@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "main": ".open-next/worker.js",
+  "name": "midad-d1-preview",
+  "compatibility_date": "2026-09-07",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "midad-db",
+      "database_id": "65cca51f-5ac0-4123-92b8-c1938a0c721b",
+      "migrations_dir": "prisma/d1-migrations"
+    }
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {"binding": "WORKER_SELF_REFERENCE", "service": "midad-d1-preview"}
+  ],
+  "observability": {"enabled": true}
+}

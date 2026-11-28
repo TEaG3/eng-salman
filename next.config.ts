@@ -104,6 +104,10 @@ const nextConfig: NextConfig = {
   // green on re-run). This surfaces effect-cleanup bugs early
   // instead of in production remounts.
   reactStrictMode: true,
+  // v0.31 D1/Workers: browser-only background removal must never be traced into
+  // the server function; its ONNX runtime is loaded client-side from staticimgly.
+  // The Prisma CLI is build-time only and must not be carried into the Worker.
+  serverExternalPackages: ["@imgly/background-removal", "onnxruntime-web"],
   // v0.9.3: two trace pins for cross-runtime packages that Next's module
   // graph cannot see on its own:
   //   - sharp: loaded via a non-literal specifier in the MCP tools (that
@@ -142,6 +146,7 @@ const nextConfig: NextConfig = {
       "**/@prisma/client*/runtime/*wasm-base64*",
       "**/@prisma/client*/runtime/query_engine_bg*",
       "**/@prisma/client*/runtime/query_compiler_bg.{mysql,sqlite,sqlserver,cockroachdb}.*",
+      "**/node_modules/prisma/build/*.wasm",
     ],
     "/api/mcp": [
       // sharp's non-linux binaries never load on any serverless host

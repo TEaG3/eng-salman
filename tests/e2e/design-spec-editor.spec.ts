@@ -255,8 +255,8 @@ test.describe('MIDAD mobile touch targets', () => {
 
     const canvas = page.getByTestId('canvas-stage')
     await expect(canvas).toHaveAttribute('data-touch-handle-size', '18')
-    const target = await renderedTextCenter(page)
-    await page.touchscreen.tap(target.x, target.y)
+    const textPoint = await renderedTextCenter(page)
+    await page.touchscreen.tap(textPoint.x, textPoint.y)
 
     const toolbar = page.locator('[data-toolbar-variant="mobile"]')
     await expect(toolbar).toBeVisible({ timeout: 10_000 })

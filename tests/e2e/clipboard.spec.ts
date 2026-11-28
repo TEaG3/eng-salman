@@ -89,8 +89,8 @@ test.describe('System clipboard (v0.14 D2)', () => {
     await openEditor(pageA, designA)
 
     // select the text element through the layers tab (Konva is DOM-opaque)
-    await pageA.getByRole('button', { name: 'Tools', exact: true }).click()
-    await pageA.getByRole('button', { name: 'Layers', exact: true }).click()
+    await pageA.getByRole('button', { name: 'الأدوات', exact: true }).click()
+    await pageA.getByRole('button', { name: 'الطبقات', exact: true }).click()
     await pageA.getByText('clipboard payload', { exact: true }).click()
 
     // copy → the envelope rides the OS clipboard

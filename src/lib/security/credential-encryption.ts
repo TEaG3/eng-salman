@@ -62,7 +62,8 @@ function readMasterKey(): Uint8Array {
 }
 
 async function importMasterKey(): Promise<CryptoKey> {
-  return cryptoApi().subtle.importKey('raw', readMasterKey(), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
+  const keyBytes = new Uint8Array(readMasterKey())
+  return cryptoApi().subtle.importKey('raw', keyBytes.buffer, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
 }
 
 export function isEncryptedCredential(value: string): boolean {

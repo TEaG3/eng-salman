@@ -280,7 +280,7 @@ export async function updateUserProvider(
       baseUrl: row.baseUrl,
       slots: parseSlots(row.slots),
       models: (row.models ?? {}) as Partial<Record<AiSlot, string>>,
-      keyMask: maskApiKey(row.apiKey),
+      keyMask: maskStoredCredential(row.apiKey, maskApiKey),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     },

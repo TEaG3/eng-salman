@@ -3,6 +3,7 @@ import { getSessionUser } from '@/lib/auth/session'
 import { isSameOrigin, CSRF_REJECTED } from '@/lib/auth/csrf'
 import { rateLimit, describeProviderError } from '@/lib/ai/provider'
 import { withLogging } from '@/lib/observability'
+import { resolveUserProviderById } from '@/lib/ai/byok'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -38,25 +39,24 @@ async function __canvix_post(req: NextRequest) {
     const body = (await req.json().catch(() => null)) as { id?: string } | null
     if (!body?.id) return NextResponse.json({ error: 'Provider id is required.' }, { status: 400 })
 
-    // Resolve the user's row — scoped to THIS user, key never leaves the server.
-    const { db } = await import('@/lib/db')
-    const row = await db.userAIProvider.findFirst({ where: { id: body.id, userId: user.id } })
-    if (!row) return NextResponse.json({ error: 'Provider not found.' }, { status: 404 })
+    // Resolve only this user's provider; the helper decrypts server-side
+    // and lazily upgrades legacy plaintext credentials when possible.
+    const provider = await resolveUserProviderById(user.id, body.id)
+    if (!provider) return NextResponse.json({ error: 'Provider not found.' }, { status: 404 })
 
     // Minimal SDK round-trip through the provider's own endpoint.
     const { makeClient } = await import('@/lib/ai/provider')
-    const models = (row.models ?? {}) as Record<string, string | undefined>
     try {
-      const zai = await makeClient(row.baseUrl, row.apiKey)
+      const zai = await makeClient(provider.baseUrl, provider.apiKey)
       const completion = await zai.chat.completions.create({
-        model: models.text ?? 'glm-4.7',
+        model: provider.model ?? 'glm-4.7',
         messages: [{ role: 'user', content: 'Reply with the word: ok' }],
         max_tokens: 8,
       })
       const text = completion?.choices?.[0]?.message?.content ?? ''
       return NextResponse.json({
         ok: true,
-        model: models.text ?? 'glm-4.7',
+        model: provider.model ?? 'glm-4.7',
         sample: String(text).slice(0, 80),
       })
     } catch (err) {

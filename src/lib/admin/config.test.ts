@@ -1,7 +1,7 @@
 // Unit tests for the instance config module (v0.16 A1): validators,
 // masking, defaults merge and the cached read path against a mocked db.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const findMany = vi.hoisted(() => vi.fn())
 const upsert = vi.hoisted(() => vi.fn())
@@ -35,7 +35,10 @@ import {
   type StoredProviderEntry,
 } from './config'
 
+afterEach(() => vi.unstubAllEnvs())
+
 beforeEach(() => {
+  vi.stubEnv('AI_CREDENTIALS_ENCRYPTION_KEY', '0'.repeat(64))
   vi.clearAllMocks()
   findMany.mockResolvedValue([])
   // each test starts from a cold cache
@@ -373,16 +376,19 @@ describe('stock keys (v0.16.5 A5)', () => {
     expect(await getStockKeys()).toEqual({ pexels: 'db-key' })
   })
 
-  it('setStockKeys merges the patch over the stored state — null clears', async () => {
-    findMany.mockResolvedValue([{ key: 'stock.providers', value: { pexels: 'old', pixabay: 'keep' } }])
-    upsert.mockResolvedValue({})
+  it('setStockKeys encrypts merged values at rest and null clears one connector', async () => {
+    const rows = new Map<string, unknown>([['stock.providers', { pexels: 'old', pixabay: 'keep' }]])
+    findMany.mockImplementation(async () => [...rows.entries()].map(([key, value]) => ({ key, value })))
+    upsert.mockImplementation(async (args: { where: { key: string }; create: { value: unknown } }) => {
+      rows.set(args.where.key, args.create.value)
+      return {}
+    })
     await setStockKeys({ pexels: 'new', pixabay: null })
-    expect(upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { key: 'stock.providers' },
-        create: { key: 'stock.providers', value: { pexels: 'new' } },
-      })
-    )
+    const stored = rows.get('stock.providers') as Record<string, string>
+    expect(stored.pexels).toBeTypeOf('string')
+    expect(stored.pexels).not.toBe('new')
+    expect(stored.pixabay).toBeUndefined()
+    expect(await getStockKeys()).toEqual({ pexels: 'new' })
   })
 
   it('effectiveStockKeys: the console key wins, env fills the rest', async () => {

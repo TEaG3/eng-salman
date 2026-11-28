@@ -79,6 +79,28 @@ export function heuristicMode(message: string): { mode: AgentMode; confidence: '
     return { mode: 'discuss', confidence: 'high' }
   }
 
+  if (/[ء-ي]/.test(m)) {
+    const arReview = /افحص|افحصوا|راجع|راجعوا|قيّم|قيم|ما(?: هي)? المشكلات|ما(?: هي)? الاخطاء|ما الخطأ|ما المشكلة|كيف يبدو|تقرير(?:اً|ا)? بالمشكلات|تقرير عن العيوب/.test(m)
+    const arImprove = /حسّن|حسن|طوّر|طور|اجعله اكثر احترافية|اجعله احترافيا|رتّب|رتب|حسّن التصميم|اصلح|أصلح|حسّن المظهر/.test(m)
+    const arPlan = /خطّة|خطة|خطط|اقترح خطة|ضع خطة|خطط لي|تصور مبدئي/.test(m)
+    const arEditVerb = /غيّر|غير|عدّل|عدل|حرّك|حرك|كبّر|كبر|صغّر|صغر|احذف|أزل|ازل|أضف|اضف|بدّل|بدل|وسّط|وسط|لوّن|لون|اجعل|اكتب|حرّر|حرر|استبدل|غيّر/
+    const arElementRef = /العنوان|النص|الشعار|الصورة|الخلفية|الزر|العنصر|الأيقونة|الايقونة|اللون|الخط|المسافة|الهامش|الصفحة|التصميم|الكانفس|العناصر|الصندوق|المربع|الدائرة|السعر|الوصف|التسمية/
+    const arArtifact = /منشور|بوست|بوستر|ملصق|شعار|هوية بصرية|عرض تقديمي|شرائح|قصة|ستوري|غلاف|صورة مصغرة|بطاقة|دعوة|سيرة ذاتية|انفوغرافيك|انفوجرافيك|مطوية|بروشور|قائمة طعام|منيو|تقرير|حملة|اعلان|إعلان|ريلز|ملف تعريفي/
+    const arBuildVerb = /صمم|صمّم|أنشئ|انشئ|اعمل|اصنع|ولّد|ولد|ابتكر|جهّز|جهز|ابنِ|ابني|سوي|سوّي|اكتب|جهز لي/
+    const arQuestion = /[؟?]\s*$/.test(m) || /^(هل|ما|ماذا|كيف|لماذا|أي|اين|أين|متى)\s/.test(m)
+
+    if (arReview) return { mode: arImprove ? 'improve' : 'review', confidence: 'high' }
+    if (arImprove) return { mode: 'improve', confidence: 'high' }
+    if (arPlan && !/نفّذ|نفذ|طبّق|طبق|ابدأ التنفيذ/.test(m)) return { mode: 'plan', confidence: 'high' }
+    if (arEditVerb.test(m) && arElementRef.test(m)) return { mode: 'edit', confidence: 'high' }
+    if (arArtifact && arBuildVerb.test(m) && !arQuestion) return { mode: 'create', confidence: 'high' }
+    if (arEditVerb.test(m) && m.split(/\s+/).length <= 25) return { mode: 'edit', confidence: 'high' }
+    if (/^(ما الخط|ما لون|ما حجم|كم عدد|اشرح|فسّر|فسر|ما نوع)/.test(m)) return { mode: 'explain', confidence: 'high' }
+    if (/^(مرحبا|مرحباً|اهلا|أهلا|السلام عليكم|شكرا|شكراً|تمام|حسنا|حسنًا|مع السلامة)\s*$/.test(m)) {
+      return { mode: 'discuss', confidence: 'high' }
+    }
+  }
+
   // v0.29.3 (found on the failed CANVIX production prompt): an obvious
   // BUILD brief must win over the product-discuss guard below. The
   // prompt "Create a premium 1080×1080 promo poster for CANVIX … 3
@@ -189,6 +211,8 @@ export const ROUTER_SYSTEM =
   'explain = answer a question about the current design or the editor (what font is this, how many pages).\n' +
   'plan = produce a plan/spec without applying it (propose a redesign, outline a deck).\n' +
   'discuss = conversation about Canvix the product (architecture, bugs, features) with no canvas work.\n' +
+  'Arabic requests use the same meanings: إنشاء/صمّم/أنشئ + منشور/شعار/عرض/ملصق = create; غيّر/عدّل/حرّك/أضف to an existing element = edit; افحص/راجع = review; حسّن/طوّر = improve; اشرح/ما الخط = explain.\n' +
+  'Reply using the language of the user\'s request.\n' +
   'When unsure between create and edit, choose create only if the user asks for a new/rebuilt design; otherwise edit.'
 
 /** Parse the classifier reply. Unreadable → null (caller keeps the

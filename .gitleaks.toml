@@ -1,0 +1,15 @@
+# Only suppress the three historical deterministic AES unit-test fixtures
+# reported by Gitleaks. These are not credentials and were replaced by
+# generated low-entropy test values; the path + exact literal constraint
+# keeps every real credential finding visible.
+[[allowlists]]
+description = "Historical deterministic AES test fixtures (false positives only)"
+condition = "AND"
+paths = [
+  '''src/lib/admin/config\.test\.ts''',
+  '''src/lib/ai/byok\.test\.ts''',
+  '''src/lib/security/credential-encryption\.test\.ts''',
+]
+regexes = [
+  '''0123456789abcdef''',
+]

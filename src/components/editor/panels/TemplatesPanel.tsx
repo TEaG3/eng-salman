@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Search, Sparkles, Clock, X, Check, Gem, BadgeCheck, BookMarked, Trash2, Braces } from 'lucide-react'
+import { Search, Sparkles, Clock, X, Check, Gem, BadgeCheck, BookMarked, Trash2, Braces, Loader2 } from 'lucide-react'
 import { TEMPLATES, type TemplateDef } from '@/lib/templates'
 import { fillTemplateFields } from '@/lib/templates/fields'
 import { useEditorStore } from '@/store/editor-store'
@@ -9,6 +9,7 @@ import { DesignPreview } from '@/components/design-preview'
 import { ensureDocumentFonts } from '@/lib/fonts/loader'
 import { cn } from '@/lib/utils'
 import { TEMPLATE_CATEGORIES, type PageData } from '@/lib/types'
+import type { TemplateRecommendation } from '@/lib/templates/recommend'
 
 /** v0.17 (Wave 2): the shape GET /api/templates/user returns */
 interface UserTemplateRecord {
@@ -33,6 +34,11 @@ export function TemplatesPanel() {
   const [userTemplates, setUserTemplates] = useState<UserTemplateRecord[]>([])
   const [fillTarget, setFillTarget] = useState<TemplateDef | null>(null)
   const [fillValues, setFillValues] = useState<Record<string, string>>({})
+  const [recommendPrompt, setRecommendPrompt] = useState('')
+  const [recommendations, setRecommendations] = useState<{ template: TemplateDef; detail: TemplateRecommendation }[]>([])
+  const [recommending, setRecommending] = useState(false)
+  const [recommendError, setRecommendError] = useState('')
+  const [recommendMethod, setRecommendMethod] = useState<'local-match' | 'model-rerank' | ''>('')
 
   useEffect(() => {
     fetch('/api/templates/user', { cache: 'no-store' })
@@ -99,6 +105,39 @@ export function TemplatesPanel() {
     if (res.ok) setUserTemplates((list) => list.filter((t) => t.id !== id))
   }
 
+  const runRecommendation = async () => {
+    const description = recommendPrompt.trim()
+    if (description.length < 3 || recommending) return
+    setRecommending(true)
+    setRecommendError('')
+    try {
+      const response = await fetch('/api/templates/recommend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description }),
+      })
+      const payload = await response.json().catch(() => ({})) as {
+        error?: string
+        method?: 'local-match' | 'model-rerank'
+        recommendations?: TemplateRecommendation[]
+      }
+      if (!response.ok) throw new Error(payload.error || 'تعذر اقتراح القوالب الآن.')
+      const bySlug = new Map(TEMPLATES.map((template) => [template.slug, template]))
+      const matched = (payload.recommendations ?? []).flatMap((detail) => {
+        const template = bySlug.get(detail.slug)
+        return template ? [{ template, detail }] : []
+      })
+      setRecommendations(matched)
+      setRecommendMethod(payload.method ?? 'local-match')
+      if (!matched.length) setRecommendError('لم نجد قالباً مناسباً بوضوح. جرّب وصفاً أكثر تحديداً.')
+    } catch (error) {
+      setRecommendations([])
+      setRecommendError(error instanceof Error ? error.message : 'حدث خطأ أثناء ترشيح القوالب.')
+    } finally {
+      setRecommending(false)
+    }
+  }
+
   return (
     <div className="flex flex-col h-full bg-[#16181D] text-[#EDEEF2]">
       <div className="px-4 pt-4 pb-3 border-b border-white/[0.07] shrink-0">
@@ -150,6 +189,63 @@ export function TemplatesPanel() {
           </div>
         ) : (
           <>
+            <section className="mb-5 rounded-xl border border-[#7630D7]/30 bg-[#7630D7]/[0.08] p-3">
+              <div className="flex items-center gap-2 mb-2">
+                <Sparkles size={14} className="text-[#B78AF5]" />
+                <span className="text-[12px] font-bold text-white">اختر القالب حسب مشروعك</span>
+              </div>
+              <p className="text-[10px] leading-5 text-white/55 mb-2">
+                صف ما تريد تصميمه، وسأفحص القوالب وأعرض الأنسب من حيث النوع والمقاس والمحتوى.
+              </p>
+              <textarea
+                value={recommendPrompt}
+                onChange={(event) => setRecommendPrompt(event.target.value)}
+                rows={3}
+                maxLength={1200}
+                placeholder="مثال: إعلان لمقهى جديد، منشور إنستغرام مربع بألوان دافئة..."
+                aria-label="صف مشروعك لاختيار قالب مناسب"
+                className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[12px] leading-5 text-white outline-none placeholder:text-white/30 focus:border-[#9B66E8]"
+              />
+              <button
+                type="button"
+                onClick={() => void runRecommendation()}
+                disabled={recommending || recommendPrompt.trim().length < 3}
+                className="mt-2 flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#7630D7] text-[12px] font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {recommending ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                {recommending ? 'أفحص القوالب...' : 'اقترح القالب الأنسب'}
+              </button>
+              {recommendError && <p role="status" className="mt-2 text-[11px] text-amber-300">{recommendError}</p>}
+              {recommendations.length > 0 && (
+                <div className="mt-3 border-t border-white/10 pt-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-white">أفضل القوالب لمشروعك</span>
+                    <span className="text-[9px] text-white/45">
+                      {recommendMethod === 'model-rerank' ? 'ترتيب بمساعدة النموذج' : 'مطابقة محلية'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3">
+                    {recommendations.slice(0, 4).map(({ template, detail }) => (
+                      <div key={template.slug} className="rounded-lg border border-white/10 bg-black/15 p-2">
+                        <TemplateCard
+                          t={template}
+                          onApply={() => use(template)}
+                          onPreview={() => setPreview(template)}
+                        />
+                        <div className="mt-2 space-y-1">
+                          {detail.reasons.slice(0, 2).map((reason, index) => (
+                            <p key={index} className="text-[10px] leading-4 text-white/55">• {reason}</p>
+                          ))}
+                          <p className="text-[9px] text-white/35">{detail.width} × {detail.height} · تطابق {detail.score}%</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[9px] text-white/35">لن يُطبّق أي قالب حتى تختار زر الاستخدام أو المعاينة بنفسك.</p>
+                </div>
+              )}
+            </section>
+
             {/* v0.17 (Wave 2): user-saved templates first */}
             {userTemplates.length > 0 && (
               <>
@@ -183,7 +279,7 @@ export function TemplatesPanel() {
             )}
             {hasPremiumSection ? (
               <>
-            <SectionLabel icon={<Sparkles size={11} />}>موصى بها لك</SectionLabel>
+            <SectionLabel icon={<Sparkles size={11} />}>قوالب للبدء</SectionLabel>
             <div className="grid grid-cols-2 gap-3 mb-5">
               {recommended.map((t) => (
                 <TemplateCard key={t.slug} t={t} onApply={() => use(t)} onPreview={() => setPreview(t)} />

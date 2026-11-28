@@ -24,7 +24,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Bot, Loader2, Send, Sparkles, User, Square, Undo2, ShieldAlert, ListChecks, Gauge, Scissors, CheckCircle2 } from 'lucide-react'
+import { Bot, Loader2, Send, Sparkles, User, Square, Undo2, ShieldAlert, ListChecks, Gauge, Scissors, CheckCircle2, FileText, ExternalLink } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { turnOutcome } from '@/lib/agent/outcome'
 import type { AnyElement, TextElement } from '@/lib/types'
@@ -65,13 +65,19 @@ interface Turn {
   usage?: { turns: number; toolCalls: number; elapsedMs: number; modelCalls: number }
 }
 
+interface ResearchReport {
+  report: string
+  sources: { index: number; title: string; url: string; domain: string; publishedDate?: string }[]
+  meta?: { provider: string; model: string; sourceCount: number }
+}
+
 const SUGGESTIONS = [
-  'Design a bold Instagram post for a coffee launch',
-  'Make this design more professional',
-  'What is wrong with this design?',
-  'Add a CTA button',
-  'Build a 3-slide pitch deck for a startup idea',
-  'Explain what fonts this design uses',
+  'أنشئ منشور إنستغرام لإطلاق مقهى جديد',
+  'حسّن هذا التصميم واجعله أكثر احترافية',
+  'افحص التصميم واكتب تقريراً بالمشكلات',
+  'أضف زر دعوة لاتخاذ إجراء بشكل واضح',
+  'أنشئ عرضاً تقديمياً من ثلاث شرائح لمشروع ناشئ',
+  'اكتب نصاً إعلانياً مناسباً لهذا التصميم',
 ]
 
 const READ_ONLY_MODES: AgentMode[] = ['review', 'explain', 'plan', 'discuss']
@@ -290,6 +296,11 @@ export function AssistantApp({ onClose }: AppPanelProps) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportQuery, setReportQuery] = useState('')
+  const [reportBusy, setReportBusy] = useState(false)
+  const [reportError, setReportError] = useState('')
+  const [researchReport, setResearchReport] = useState<ResearchReport | null>(null)
   /** live steps of the in-flight run */
   const [liveSteps, setLiveSteps] = useState<RunStep[]>([])
   /** live mode + skills + brief of the in-flight run */
@@ -623,6 +634,28 @@ export function AssistantApp({ onClose }: AppPanelProps) {
     await bridgePost({ ack: { ok: ack.ok, message: ack.message, design: buildDesignContext() } })
   }
 
+  const createResearchReport = async () => {
+    const query = reportQuery.trim()
+    if (query.length < 5 || reportBusy) return
+    setReportBusy(true)
+    setReportError('')
+    setResearchReport(null)
+    try {
+      const response = await fetch('/api/ai/research-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query }),
+      })
+      const payload = await response.json().catch(() => ({})) as ResearchReport & { error?: string }
+      if (!response.ok) throw new Error(payload.error || 'تعذر إنشاء التقرير.')
+      setResearchReport(payload)
+    } catch (error) {
+      setReportError(error instanceof Error ? error.message : 'حدث خطأ أثناء إنشاء التقرير.')
+    } finally {
+      setReportBusy(false)
+    }
+  }
+
   /** rewind to the run baseline — every agent action was one undo step */
   const undoAgentWork = () => {
     const last = [...turns].reverse().find((t) => t.role === 'assistant' && t.baseline !== undefined)
@@ -638,7 +671,16 @@ export function AssistantApp({ onClose }: AppPanelProps) {
 
   return (
     <div className="flex flex-col h-full">
-      <AppHeader icon={Sparkles} title="Canvix agent" onClose={onClose} />
+      <AppHeader icon={Sparkles} title="مساعد مِداد الذكي" onClose={onClose}>
+        <button
+          type="button"
+          onClick={() => setReportOpen((open) => !open)}
+          className="mr-1 flex h-7 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2 text-[10.5px] font-semibold text-white/75 hover:bg-white/10"
+          aria-expanded={reportOpen}
+        >
+          <FileText size={12} /> تقرير بحثي
+        </button>
+      </AppHeader>
 
       {aiLoaded && !aiConfigured && (
         <div data-testid="agent-no-provider" className="mx-3 mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[12px] text-amber-200">
@@ -650,6 +692,62 @@ export function AssistantApp({ onClose }: AppPanelProps) {
 
       {/* thread */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 space-y-3 pr-0.5 px-3 py-3" data-testid="agent-thread">
+        {reportOpen && (
+          <section className="rounded-xl border border-[#02C0CC]/25 bg-[#02C0CC]/[0.06] p-3 space-y-2">
+            <div className="flex items-center gap-2 text-[12px] font-bold text-white">
+              <FileText size={14} className="text-[#02C0CC]" /> إنشاء تقرير بحثي بالمصادر
+            </div>
+            <p className="text-[10.5px] leading-5 text-white/50">
+              اكتب الموضوع أو السؤال. سيبحث مِداد في الويب، ثم يحرر تقريراً عربياً ويرفق روابط المصادر.
+            </p>
+            <textarea
+              value={reportQuery}
+              onChange={(event) => setReportQuery(event.target.value)}
+              rows={2}
+              maxLength={400}
+              placeholder="مثال: دراسة سوق تطبيقات التوصيل في العراق والفرص المتاحة..."
+              className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[12px] leading-5 text-white outline-none placeholder:text-white/30 focus:border-[#02C0CC]"
+              aria-label="موضوع التقرير البحثي"
+            />
+            <button
+              type="button"
+              onClick={() => void createResearchReport()}
+              disabled={reportBusy || reportQuery.trim().length < 5}
+              className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#02C0CC] text-[11.5px] font-bold text-[#071317] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {reportBusy ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}
+              {reportBusy ? 'أبحث وأكتب التقرير...' : 'أنشئ التقرير'}
+            </button>
+            {reportError && <p role="alert" className="text-[11px] leading-5 text-amber-300">{reportError}</p>}
+            {researchReport && (
+              <div className="space-y-2 border-t border-white/10 pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold text-emerald-300">اكتمل التقرير · {researchReport.meta?.sourceCount ?? researchReport.sources.length} مصادر</span>
+                  <span className="text-[9px] text-white/35">{researchReport.meta?.model ?? ''}</span>
+                </div>
+                <div className="rounded-lg bg-black/20 p-3 text-[11.5px] leading-6 text-white/85 whitespace-pre-wrap break-words">
+                  {researchReport.report}
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold text-white/60">المصادر</p>
+                  {researchReport.sources.map((source) => (
+                    <a
+                      key={source.index}
+                      href={source.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-start gap-1.5 text-[10.5px] leading-5 text-[#79DDE4] hover:underline"
+                    >
+                      <ExternalLink size={10} className="mt-1 shrink-0" />
+                      <span>[{source.index}] {source.title} <span className="text-white/35">({source.domain})</span></span>
+                    </a>
+                  ))}
+                </div>
+                <p className="text-[9px] leading-4 text-white/35">راجع المصادر الأصلية قبل الاعتماد على أي رقم أو قرار مهم.</p>
+              </div>
+            )}
+          </section>
+        )}
         {turns.length === 0 && !busy && (
           <div className="pt-6 text-center">
             <div className="mx-auto mb-3 w-11 h-11 rounded-2xl bg-[#7630D7]/15 flex items-center justify-center">
@@ -657,7 +755,7 @@ export function AssistantApp({ onClose }: AppPanelProps) {
             </div>
             <p className="text-[13px] font-bold text-white/90">مساعد التصميم</p>
             <p className="text-[11px] text-white/40 mt-1 max-w-[240px] mx-auto">
-              Describe what to build or change. The agent plans, edits real elements, validates against your brief, and can critique the result visually.
+              اكتب ما تريد إنشاءه أو تعديله؛ يخطط المساعد ويكتب ويحرر العناصر ويولّد الصور ويفحص النتيجة.
             </p>
             <div className="flex flex-wrap gap-1.5 justify-center mt-4">
               {SUGGESTIONS.map((s) => (
@@ -876,7 +974,7 @@ export function AssistantApp({ onClose }: AppPanelProps) {
               }
             }}
             rows={1}
-            placeholder="Describe what to design or change — the agent figures out the rest…"
+            placeholder="اكتب ما تريد تصميمه أو تعديله أو النص الذي تريد تحريره..."
             className="flex-1 resize-none max-h-28 rounded-xl bg-white/[0.05] border border-white/10 px-3 py-2 text-[12.5px] text-white placeholder:text-white/30 outline-none focus:border-[#7630D7]"
             data-testid="agent-input"
           />

@@ -29,6 +29,7 @@
 
 import { db } from '@/lib/db'
 import { maskApiKey, validateProvider, type AiSlot } from '@/lib/admin/config'
+import { encryptCredential, openCredential, maskStoredCredential } from '@/lib/security/credential-encryption'
 
 /** The AI slots a user provider can answer — same universe as the admin table. */
 export const BYOK_SLOTS: readonly AiSlot[] = ['text', 'vision', 'image', 'imageEdit', 'video'] as const
@@ -114,15 +115,21 @@ export function validateUserProvider(input: unknown): ByokCheck<{
 /** All of a user's providers, masked — the profile page list. */
 export async function listUserProviders(userId: string): Promise<UserProviderView[]> {
   const rows = await db.userAIProvider.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } })
-  return rows.map((r) => ({
-    id: r.id,
-    label: r.label,
-    baseUrl: r.baseUrl,
-    slots: parseSlots(r.slots),
-    models: (r.models ?? {}) as Partial<Record<AiSlot, string>>,
-    keyMask: maskApiKey(r.apiKey),
-    createdAt: r.createdAt.toISOString(),
-    updatedAt: r.updatedAt.toISOString(),
+  return Promise.all(rows.map(async (r) => {
+    const opened = await openCredential(r.apiKey)
+    if (opened.upgradedValue) {
+      await db.userAIProvider.update({ where: { id: r.id }, data: { apiKey: opened.upgradedValue } })
+    }
+    return {
+      id: r.id,
+      label: r.label,
+      baseUrl: r.baseUrl,
+      slots: parseSlots(r.slots),
+      models: (r.models ?? {}) as Partial<Record<AiSlot, string>>,
+      keyMask: maskStoredCredential(opened.upgradedValue ?? r.apiKey, maskApiKey),
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    }
   }))
 }
 
@@ -172,7 +179,30 @@ export async function resolveUserSlot(slot: AiSlot, userId: string): Promise<Use
     orderBy: { createdAt: 'asc' },
     select: { id: true, label: true, baseUrl: true, apiKey: true, slots: true, models: true },
   })
-  return pickUserSlot(slot, rows)
+  const openedRows = await Promise.all(rows.map(async (row) => {
+    const opened = await openCredential(row.apiKey)
+    if (opened.upgradedValue) {
+      await db.userAIProvider.update({ where: { id: row.id }, data: { apiKey: opened.upgradedValue } })
+    }
+    return { ...row, apiKey: opened.value }
+  }))
+  return pickUserSlot(slot, openedRows)
+}
+
+/** Resolve a user's provider for the profile connection test. */
+export async function resolveUserProviderById(userId: string, id: string): Promise<{
+  baseUrl: string
+  apiKey: string
+  model?: string
+} | null> {
+  const row = await db.userAIProvider.findFirst({ where: { id, userId } })
+  if (!row) return null
+  const opened = await openCredential(row.apiKey)
+  if (opened.upgradedValue) {
+    await db.userAIProvider.update({ where: { id: row.id }, data: { apiKey: opened.upgradedValue } })
+  }
+  const models = (row.models ?? {}) as Partial<Record<AiSlot, string>>
+  return { baseUrl: row.baseUrl, apiKey: opened.value, model: models.text }
 }
 
 /** Which slots does this user cover? (capabilities integration) */
@@ -199,7 +229,7 @@ export async function saveUserProvider(
       userId,
       label: value.label,
       baseUrl: value.baseUrl,
-      apiKey: value.apiKey,
+      apiKey: await encryptCredential(value.apiKey),
       slots: value.slots.join(','),
       models: value.models as object,
     },
@@ -212,7 +242,7 @@ export async function saveUserProvider(
       baseUrl: row.baseUrl,
       slots: value.slots,
       models: value.models,
-      keyMask: maskApiKey(row.apiKey),
+      keyMask: maskStoredCredential(row.apiKey, maskApiKey),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     },
@@ -237,7 +267,7 @@ export async function updateUserProvider(
     data: {
       label: value.label,
       baseUrl: value.baseUrl,
-      ...(value.apiKey ? { apiKey: value.apiKey } : {}),
+      ...(value.apiKey ? { apiKey: await encryptCredential(value.apiKey) } : {}),
       slots: value.slots.join(','),
       models: value.models as object,
     },
@@ -250,7 +280,7 @@ export async function updateUserProvider(
       baseUrl: row.baseUrl,
       slots: parseSlots(row.slots),
       models: (row.models ?? {}) as Partial<Record<AiSlot, string>>,
-      keyMask: maskApiKey(row.apiKey),
+      keyMask: maskStoredCredential(row.apiKey, maskApiKey),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     },

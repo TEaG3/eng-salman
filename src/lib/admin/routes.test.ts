@@ -43,6 +43,7 @@ function req(url: string, init: { method?: string; body?: unknown; cookie?: stri
 }
 
 beforeEach(() => {
+  vi.stubEnv('AI_CREDENTIALS_ENCRYPTION_KEY', '0'.repeat(64))
   vi.clearAllMocks()
   invalidateAdminConfig()
   dbMock.appConfig.findMany.mockResolvedValue([])
@@ -275,7 +276,9 @@ describe('PUT /api/admin/config × providers section (v0.16.2 A2)', () => {
     )
     expect(res.status).toBe(200)
     const upsertArg = dbMock.appConfig.upsert.mock.calls.find((c) => c[0].where.key === 'ai.providers')?.[0]
-    expect(JSON.stringify(upsertArg)).toContain('nvapi-stored')
+    const storedProvider = upsertArg?.create?.value?.providers?.[0]
+    expect(storedProvider?.apiKey).toEqual(expect.stringMatching(/^enc:v1:/))
+    expect(storedProvider?.apiKey).not.toBe('nvapi-stored')
     expect(JSON.stringify(upsertArg)).toContain('renamed')
   })
 
@@ -363,7 +366,13 @@ describe('GET/PUT /api/admin/config × stock section (v0.16.5 A5)', () => {
     const res = await configPut(req('http://localhost/api/admin/config', { method: 'PUT', body: { stock: { pexels: 'new-pexels-key-1234' } } }))
     expect(res.status).toBe(200)
     expect(dbMock.appConfig.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { key: 'stock.providers' }, create: { key: 'stock.providers', value: { pexels: 'new-pexels-key-1234', pixabay: 'keep-me' } } })
+      expect.objectContaining({
+        where: { key: 'stock.providers' },
+        create: { key: 'stock.providers', value: {
+          pexels: expect.stringMatching(/^enc:v1:/),
+          pixabay: expect.stringMatching(/^enc:v1:/),
+        } },
+      })
     )
     const body = (await res.json()) as { stock: { providers: { pexels: { keyMasked: string } } } }
     expect(body.stock.providers.pexels.keyMasked).toBe('new-…1234')
@@ -375,7 +384,9 @@ describe('GET/PUT /api/admin/config × stock section (v0.16.5 A5)', () => {
     const res = await configPut(req('http://localhost/api/admin/config', { method: 'PUT', body: { stock: { pexels: null } } }))
     expect(res.status).toBe(200)
     expect(dbMock.appConfig.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ create: { key: 'stock.providers', value: { pixabay: 'keep' } } })
+      expect.objectContaining({
+        create: { key: 'stock.providers', value: { pixabay: expect.stringMatching(/^enc:v1:/) } },
+      })
     )
   })
 

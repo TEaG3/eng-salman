@@ -33,6 +33,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import type { Prisma } from '@/generated/prisma/client'
+import { encryptCredential, openCredential } from '@/lib/security/credential-encryption'
 
 // ── keys & shapes ─────────────────────────────────────────────
 
@@ -460,7 +461,12 @@ export async function getProviderOverride(): Promise<StoredProvider | null> {
   const rows = await readRows()
   const raw = asRecord(rows.get(CONFIG_KEYS.provider))
   if (!raw.baseUrl && !raw.apiKey) return null
-  const check = validateProvider({ baseUrl: raw.baseUrl, apiKey: raw.apiKey })
+  if (typeof raw.apiKey !== 'string' || !raw.apiKey) return null
+  const opened = await openCredential(raw.apiKey)
+  if (opened.upgradedValue) {
+    await writeRow(CONFIG_KEYS.provider, { ...raw, apiKey: opened.upgradedValue } as unknown as Prisma.InputJsonValue)
+  }
+  const check = validateProvider({ baseUrl: raw.baseUrl, apiKey: opened.value })
   return check.ok ? check.value : null
 }
 
@@ -476,9 +482,24 @@ export async function getProviders(): Promise<StoredProviders | null> {
   const list = Array.isArray(raw.providers) ? raw.providers : []
   const check = validateProviderList(list)
   if (!check.ok || !check.value.length) return null
-  const ids = new Set(check.value.map((p) => p.id))
+  const decoded = await Promise.all(check.value.map(async (provider) => {
+    const opened = await openCredential(provider.apiKey)
+    return {
+      provider: { ...provider, apiKey: opened.value },
+      upgradedValue: opened.upgradedValue,
+    }
+  }))
+  if (decoded.some((entry) => entry.upgradedValue)) {
+    const upgradedProviders = check.value.map((provider, index) => ({
+      ...provider,
+      apiKey: decoded[index].upgradedValue ?? provider.apiKey,
+    }))
+    await writeRow(CONFIG_KEYS.providers, { ...raw, providers: upgradedProviders } as unknown as Prisma.InputJsonValue)
+  }
+  const providers = decoded.map((entry) => entry.provider)
+  const ids = new Set(providers.map((p) => p.id))
   const slots = validateSlots(raw.slots, ids)
-  return { providers: check.value, slots: slots.ok ? slots.value : {} }
+  return { providers, slots: slots.ok ? slots.value : {} }
 }
 
 /** Model ids (empty strings omitted) — {} = SDK defaults. */
@@ -513,7 +534,8 @@ export async function getSettings(): Promise<StoredSettings> {
 
 /** Write the full provider override (both fields required together). */
 export async function setProvider(value: StoredProvider): Promise<void> {
-  await writeRow(CONFIG_KEYS.provider, value as unknown as Prisma.InputJsonValue)
+  const stored = { ...value, apiKey: await encryptCredential(value.apiKey) }
+  await writeRow(CONFIG_KEYS.provider, stored as unknown as Prisma.InputJsonValue)
 }
 
 /** Clear the override — provider resolution falls back to env / config file. */
@@ -523,7 +545,11 @@ export async function clearProvider(): Promise<void> {
 
 /** Write the full multi-provider table (list + slots together). */
 export async function setProviders(value: StoredProviders): Promise<void> {
-  await writeRow(CONFIG_KEYS.providers, value as unknown as Prisma.InputJsonValue)
+  const providers = await Promise.all(value.providers.map(async (provider) => ({
+    ...provider,
+    apiKey: await encryptCredential(provider.apiKey),
+  })))
+  await writeRow(CONFIG_KEYS.providers, { ...value, providers } as unknown as Prisma.InputJsonValue)
 }
 
 /** Clear the multi-provider table — slots fall back to the legacy chain. */
@@ -585,9 +611,16 @@ export async function getStockKeys(): Promise<StoredStockKeys> {
   const rows = await readRows()
   const raw = asRecord(rows.get(CONFIG_KEYS.stock))
   const out: StoredStockKeys = {}
+  const upgraded: StoredStockKeys = {}
   for (const name of ['pexels', 'pixabay', 'freesound'] as const) {
     const v = raw[name]
-    if (typeof v === 'string' && v.trim()) out[name] = v.trim()
+    if (typeof v !== 'string' || !v.trim()) continue
+    const opened = await openCredential(v.trim())
+    out[name] = opened.value
+    upgraded[name] = opened.upgradedValue ?? v.trim()
+  }
+  if (Object.keys(upgraded).some((name) => upgraded[name as StockProviderName] !== raw[name])) {
+    await writeRow(CONFIG_KEYS.stock, upgraded as unknown as Prisma.InputJsonValue)
   }
   return out
 }
@@ -600,7 +633,12 @@ export async function setStockKeys(patch: Partial<Record<StockProviderName, stri
     if (v === null) delete next[name]
     else if (typeof v === 'string' && v) next[name] = v
   }
-  await writeRow(CONFIG_KEYS.stock, next as unknown as Prisma.InputJsonValue)
+  const encrypted: StoredStockKeys = {}
+  for (const name of ['pexels', 'pixabay', 'freesound'] as const) {
+    const value = next[name]
+    if (value) encrypted[name] = await encryptCredential(value)
+  }
+  await writeRow(CONFIG_KEYS.stock, encrypted as unknown as Prisma.InputJsonValue)
 }
 
 /**

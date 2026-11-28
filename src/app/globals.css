@@ -249,7 +249,7 @@
 
 /* popover panels (spacing / transparency / position) */
 .cv-pop {
-  position: absolute;
+  position: fixed;
   z-index: 60;
   background: #1e1f26;
   border: 1px solid rgba(255, 255, 255, 0.1);

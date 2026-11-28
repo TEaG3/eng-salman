@@ -29,7 +29,13 @@ import { IMAGE_FILTER_PRESETS, applyPresetToImageData, isImageFilterId, clampFil
 import { MASK_SHAPES, MASK_SHAPE_LABELS, isMaskShape, maskPolygon } from '@/lib/shapes'
 import { useLoadedImage } from './canvas/use-loaded-image'
 import { ToolbarPopover, SliderRow, IconTile } from './toolbar/popover-kit'
-import { BgRemoverPopover, MagicEraserPopover, EnhanceButton, UpscaleButton, BrushEraserDialog, AltTextPopover, AutoAdjustButton } from './ImageAI'
+import dynamic from 'next/dynamic'
+import type { ComponentProps } from 'react'
+
+const ImageAITools = dynamic<ComponentProps<typeof import('./ImageAI').ImageAITools>>(
+  () => import('./ImageAI').then((m) => m.ImageAITools),
+  { ssr: false },
+)
 
 const ALIGN_ICONS = {
   left: AlignLeft,

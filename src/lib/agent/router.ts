@@ -212,7 +212,7 @@ export const ROUTER_SYSTEM =
   'plan = produce a plan/spec without applying it (propose a redesign, outline a deck).\n' +
   'discuss = conversation about Canvix the product (architecture, bugs, features) with no canvas work.\n' +
   'Arabic requests use the same meanings: إنشاء/صمّم/أنشئ + منشور/شعار/عرض/ملصق = create; غيّر/عدّل/حرّك/أضف to an existing element = edit; افحص/راجع = review; حسّن/طوّر = improve; اشرح/ما الخط = explain.\n' +
-  'Reply using the language of the user's request.\n' +
+  'Reply using the language of the user\'s request.\n' +
   'When unsure between create and edit, choose create only if the user asks for a new/rebuilt design; otherwise edit.'
 
 /** Parse the classifier reply. Unreadable → null (caller keeps the

@@ -60,10 +60,10 @@ export function AppHeader({ icon: Icon, title, onClose, children }: { icon: Luci
     <div className="flex items-center gap-2 mb-3.5">
       <Icon size={15} className="text-[#02C0CC] shrink-0" />
       <span className="text-[13px] font-bold text-white">{title}</span>
+      {children}
       <button className="ml-auto text-[11px] text-white/50 hover:text-white" onClick={onClose}>
         Back to apps
       </button>
-      {children}
     </div>
   )
 }

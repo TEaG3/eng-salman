@@ -1,7 +1,7 @@
 // Unit tests for the instance config module (v0.16 A1): validators,
 // masking, defaults merge and the cached read path against a mocked db.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const findMany = vi.hoisted(() => vi.fn())
 const upsert = vi.hoisted(() => vi.fn())
@@ -35,7 +35,10 @@ import {
   type StoredProviderEntry,
 } from './config'
 
+afterEach(() => vi.unstubAllEnvs())
+
 beforeEach(() => {
+  vi.stubEnv('AI_CREDENTIALS_ENCRYPTION_KEY', '0123456789abcdef'.repeat(4))
   vi.clearAllMocks()
   findMany.mockResolvedValue([])
   // each test starts from a cold cache

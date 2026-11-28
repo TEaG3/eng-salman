@@ -25,7 +25,7 @@ const FRIENDLY: Record<DbErrorPayload['code'], { error: string; fix: string }> =
   },
   DB_UNREACHABLE: {
     error: 'Cannot reach the database',
-    fix: 'Check DATABASE_URL, password and network. See /api/health for details.',
+    fix: 'Check the Cloudflare D1 binding named DB. See /api/health for details.',
   },
   DB_TIMEOUT: {
     error: 'Database timed out',

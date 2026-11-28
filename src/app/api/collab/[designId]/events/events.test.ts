@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const dbMock = vi.hoisted(() => ({
   design: { findUnique: vi.fn() },
-  designEvent: { createMany: vi.fn() },
+  designEvent: { findMany: vi.fn(), createMany: vi.fn(), create: vi.fn() },
   presence: { upsert: vi.fn() },
 }))
 vi.mock('@/lib/db', () => ({ db: dbMock }))
@@ -55,7 +55,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   getSessionUser.mockResolvedValue(null)
   dbMock.design.findUnique.mockResolvedValue(designRow())
+  dbMock.designEvent.findMany.mockResolvedValue([])
   dbMock.designEvent.createMany.mockResolvedValue({ count: 1 })
+  dbMock.designEvent.create.mockResolvedValue({})
   dbMock.presence.upsert.mockResolvedValue({})
 })
 

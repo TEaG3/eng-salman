@@ -47,28 +47,28 @@ async function __canvix_get(req: NextRequest) {
       return NextResponse.json({ folders: [] })
     }
 
-    // LEFT JOIN counts only LIVE designs (trashed rows still belong to
-    // their folder and return on restore, but they are not clutter for
-    // the count). Attribution scoping is in the WHERE, never the join.
-    const rows = await db.$queryRawUnsafe<
-      { id: string; name: string; createdAt: Date; designCount: number }[]
-    >(
-      `SELECT f.id, f.name, f."createdAt", COUNT(d.id)::int AS "designCount"
-         FROM "Folder" f
-         LEFT JOIN "Design" d ON d."folderId" = f.id AND d."deletedAt" IS NULL
-        WHERE (f."ownerId" = $1 AND $1 IS NOT NULL) OR (f."anonKey" = $2 AND $2 IS NOT NULL)
-        GROUP BY f.id, f.name, f."createdAt"
-        ORDER BY f."createdAt" ASC
-        LIMIT ${FOLDERS_LIMIT}`,
-      ownerId,
-      anonKey,
+    const scope = ownerId ? { ownerId } : { anonKey: anonKey! }
+    const folders = await db.folder.findMany({
+      where: scope,
+      orderBy: { createdAt: 'asc' },
+      take: FOLDERS_LIMIT,
+      select: { id: true, name: true, createdAt: true },
+    })
+    const ids = folders.map((folder) => folder.id)
+    const counts = ids.length
+      ? await db.design.groupBy({
+          by: ['folderId'],
+          where: { folderId: { in: ids }, deletedAt: null },
+          _count: { _all: true },
+        })
+      : []
+    const countByFolder = new Map(
+      counts.filter((row) => row.folderId).map((row) => [row.folderId!, row._count._all]),
     )
     return NextResponse.json({
-      folders: rows.map((f) => ({
-        id: f.id,
-        name: f.name,
-        createdAt: f.createdAt,
-        designCount: f.designCount,
+      folders: folders.map((folder) => ({
+        ...folder,
+        designCount: countByFolder.get(folder.id) ?? 0,
       })),
     })
   } catch (error) {

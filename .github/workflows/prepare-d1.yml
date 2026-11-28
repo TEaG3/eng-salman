@@ -1,0 +1,133 @@
+name: Prepare MIDAD D1 migration
+
+on:
+  push:
+    branches:
+      - midad-d1-migration
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    if: "!contains(github.event.head_commit.message, '[skip d1 prep]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: midad-d1-migration
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Refresh package lock
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Install exact locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Validate Prisma D1 schema
+        run: ./node_modules/.bin/prisma validate
+
+      - name: Generate Prisma client
+        run: ./node_modules/.bin/prisma generate
+
+      - name: Verify/patch Prisma WASM for workerd
+        run: node scripts/patch-prisma-wasm.mjs
+
+      - name: Generate initial D1 migration
+        run: |
+          mkdir -p prisma/d1-migrations
+          ./node_modules/.bin/prisma migrate diff \
+            --from-empty \
+            --to-schema-datamodel prisma/schema.prisma \
+            --script \
+            --output prisma/d1-migrations/0001_initial.sql
+
+      - name: Normalize SQLite JSON defaults
+        run: |
+          node -e "const fs=require('node:fs'); const p='prisma/d1-migrations/0001_initial.sql'; let s=fs.readFileSync(p,'utf8'); s=s.replace(/DEFAULT \\{\\}/g, \"DEFAULT '{}'\").replace(/DEFAULT \\[\\]/g, \"DEFAULT '[]'\"); fs.writeFileSync(p,s);"
+
+      - name: Validate migration against local D1
+        run: |
+          npx wrangler d1 migrations apply midad-db --local
+          npx wrangler d1 execute midad-db --local --command="SELECT COUNT(*) AS tables FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
+          npx wrangler d1 execute midad-db --local --command="SELECT name, applied_at FROM d1_migrations;"
+
+      - name: Typecheck application
+        run: npm run typecheck
+
+      - name: Lint application
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build and launch local Cloudflare Worker preview
+        run: |
+          bun --version
+          npm run preview > /tmp/midad-preview.log 2>&1 &
+          PREVIEW_PID=$!
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8787/ > /tmp/midad-root.html; then
+              HEALTH_STATUS=$(curl -sS -o /tmp/midad-health.json -w "%{http_code}" http://127.0.0.1:8787/api/health || true)
+              echo "Local /api/health HTTP $HEALTH_STATUS"
+              cat /tmp/midad-health.json 2>/dev/null || true
+              node -e "const h=require('/tmp/midad-health.json'); if(h.ok!==true && h.step!=='seed') { console.error('local D1 health did not reach the seed gate:',h); process.exit(1) }"
+              echo "Cloudflare local preview served the app and reached the D1 health check."
+              kill $PREVIEW_PID 2>/dev/null || true
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Preview did not start. Logs:"
+          cat /tmp/midad-preview.log
+          exit 1
+
+      - name: Deploy isolated preview Worker and verify remote health
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: e10bc8f9d50f3a3706a02371879823fa
+          CLOUDFLARE_DATABASE_ID: 65cca51f-5ac0-4123-92b8-c1938a0c721b
+          CLOUDFLARE_D1_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN is not configured; isolated remote preview deployment was skipped."
+            exit 0
+          fi
+          npx wrangler d1 migrations apply midad-db --remote --config wrangler.preview.jsonc
+          npm run db:seed
+          npx wrangler deploy --config wrangler.preview.jsonc
+          PREVIEW_URL="https://midad-d1-preview.hsaaen4569.workers.dev"
+          for i in $(seq 1 60); do
+            if curl -fsS "$PREVIEW_URL/api/health" > /tmp/midad-remote-health.json; then
+              cat /tmp/midad-remote-health.json
+              node -e "const h=require('/tmp/midad-remote-health.json'); if(h.ok!==true) { console.error('remote preview health check not green:',h); process.exit(1) }"
+              echo "Isolated Cloudflare preview health is green: $PREVIEW_URL"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Remote preview health did not become green. Last response:"
+          cat /tmp/midad-remote-health.json 2>/dev/null || true
+          exit 1
+
+      - name: Commit generated migration and lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json prisma/d1-migrations/0001_initial.sql
+          if git diff --cached --quiet; then
+            echo "No generated changes."
+            exit 0
+          fi
+          git commit -m "chore: generate D1 migration [skip d1 prep]"
+          git pull --rebase origin midad-d1-migration
+          git push origin midad-d1-migration

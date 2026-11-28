@@ -13,10 +13,12 @@ const dbMock = vi.hoisted(() => ({
     findMany: vi.fn(),
     findUnique: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
     updateMany: vi.fn(),
     deleteMany: vi.fn(),
   },
-  pluginAsset: { deleteMany: vi.fn() },
+  pluginAsset: { findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
   $transaction: vi.fn(),
 }))
 vi.mock('@/lib/db', () => ({ db: dbMock }))
@@ -70,26 +72,30 @@ beforeEach(() => {
   getSessionUser.mockReset().mockResolvedValue(USER)
   dbMock.pluginInstall.findMany.mockReset().mockResolvedValue([])
   dbMock.pluginInstall.findUnique.mockReset().mockResolvedValue(null)
+  dbMock.pluginInstall.create.mockReset().mockResolvedValue({
+    id: 'install-1',
+    pluginId: GOOD_BUNDLE.manifest.id,
+    version: '1.0.0',
+    enabled: false,
+    createdAt: new Date(),
+    manifest: GOOD_BUNDLE.manifest,
+  })
+  dbMock.pluginInstall.update.mockReset().mockImplementation(async (args: { where: { id: string }; data: Record<string, unknown> }) => ({
+    id: args.where.id,
+    pluginId: GOOD_BUNDLE.manifest.id,
+    version: args.data.version ?? '1.0.0',
+    enabled: args.data.enabled ?? true,
+    createdAt: new Date(),
+    manifest: args.data.manifest ?? GOOD_BUNDLE.manifest,
+    assets: GOOD_BUNDLE.assets.map((a) => ({ path: a.path, sha256: a.sha256 })),
+  }))
+  dbMock.pluginInstall.delete.mockReset().mockResolvedValue({})
   dbMock.pluginInstall.updateMany.mockReset().mockResolvedValue({ count: 1 })
   dbMock.pluginInstall.deleteMany.mockReset().mockResolvedValue({ count: 1 })
+  dbMock.pluginAsset.findMany.mockReset().mockResolvedValue([])
+  dbMock.pluginAsset.create.mockReset().mockImplementation(async (args: { data: Record<string, unknown> }) => args.data)
   dbMock.pluginAsset.deleteMany.mockReset().mockResolvedValue({ count: 2 })
-  dbMock.$transaction.mockReset().mockImplementation(async (fn) =>
-    fn({
-      pluginAsset: { deleteMany: dbMock.pluginAsset.deleteMany },
-      pluginInstall: {
-        deleteMany: dbMock.pluginInstall.deleteMany,
-        create: dbMock.pluginInstall.create.mockReset().mockResolvedValue({
-          id: 'install-1',
-          pluginId: GOOD_BUNDLE.manifest.id,
-          version: '1.0.0',
-          enabled: true,
-          createdAt: new Date(),
-          manifest: GOOD_BUNDLE.manifest,
-          assets: GOOD_BUNDLE.assets.map((a) => ({ path: a.path, sha256: a.sha256 })),
-        }),
-      },
-    }),
-  )
+  dbMock.$transaction.mockReset()
   collectBundleMock.mockReset().mockResolvedValue({ ok: true, bundle: GOOD_BUNDLE })
 })
 
@@ -216,13 +222,24 @@ describe('POST /api/plugins — install', () => {
       { path: 'app.js', sha256: 'b'.repeat(64) },
     ])
     expect(body.networkOrigins).toEqual(['https://api.example.com'])
-    // the transaction replaced any prior install of the same plugin id
-    expect(dbMock.pluginInstall.deleteMany).toHaveBeenCalledWith({
-      where: { userId: USER.id, pluginId: 'net.example.wordcloud' },
+    // D1 replaces the snapshot without interactive transactions.
+    expect(dbMock.pluginInstall.create).toHaveBeenCalledWith({
+      data: {
+        userId: USER.id,
+        pluginId: 'net.example.wordcloud',
+        version: '1.0.0',
+        manifest: GOOD_BUNDLE.manifest,
+        enabled: false,
+      },
     })
     expect(dbMock.pluginAsset.deleteMany).toHaveBeenCalledWith({
-      where: { install: { userId: USER.id, pluginId: 'net.example.wordcloud' } },
+      where: { installId: 'install-1' },
     })
+    expect(dbMock.pluginAsset.create).toHaveBeenCalledTimes(2)
+    expect(dbMock.pluginInstall.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'install-1' },
+      data: expect.objectContaining({ enabled: true }),
+    }))
   })
 
   // ── P5: first-party bundled installs ─────────────────────────

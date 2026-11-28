@@ -42,16 +42,12 @@ async function __canvix_patch(req: NextRequest, { params }: { params: Promise<{ 
     const anonKey = user ? null : token ? anonKeyHash(token) : null
     if (!ownerId && !anonKey) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
 
-    const updated = await db.$executeRawUnsafe(
-      `UPDATE "Folder" SET name = $3, "updatedAt" = now()
-        WHERE id = $1 AND (
-          ("ownerId" = $2 AND $2 IS NOT NULL) OR ("anonKey" = $4 AND $4 IS NOT NULL))`,
-      id,
-      ownerId,
-      name,
-      anonKey,
-    )
-    if (updated === 0) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
+    const scope = ownerId ? { ownerId } : { anonKey: anonKey! }
+    const updated = await db.folder.updateMany({
+      where: { id, ...scope },
+      data: { name },
+    })
+    if (updated.count === 0) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
     return NextResponse.json({ ok: true, name })
   } catch (error) {
     console.error('[api/folders] rename failed', error)
@@ -72,14 +68,9 @@ async function __canvix_delete(req: NextRequest, { params }: { params: Promise<{
     if (!ownerId && !anonKey) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
 
     // The designs' folderId goes NULL via the FK's ON DELETE SET NULL
-    const deleted = await db.$executeRawUnsafe(
-      `DELETE FROM "Folder" WHERE id = $1 AND (
-        ("ownerId" = $2 AND $2 IS NOT NULL) OR ("anonKey" = $3 AND $3 IS NOT NULL))`,
-      id,
-      ownerId,
-      anonKey,
-    )
-    if (deleted === 0) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
+    const scope = ownerId ? { ownerId } : { anonKey: anonKey! }
+    const deleted = await db.folder.deleteMany({ where: { id, ...scope } })
+    if (deleted.count === 0) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
     return NextResponse.json({ ok: true })
   } catch (error) {
     console.error('[api/folders] delete failed', error)

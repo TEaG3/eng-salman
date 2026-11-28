@@ -16,15 +16,15 @@ export const dynamic = 'force-dynamic'
 const DAYS = 14
 
 interface RawDayRow {
-  day: Date
+  day: string | Date
   n: number
 }
 interface RawTrafficRow {
-  day: Date
+  day: string | Date
   hits: number
 }
 interface RawAiDayRow {
-  day: Date
+  day: string | Date
   n: number
   ok: number
 }
@@ -65,23 +65,23 @@ async function __canvix_get(req: NextRequest) {
       db.aIUsage.count(),
       db.session.count({ where: { expiresAt: { gt: new Date() } } }),
       db.$queryRaw<RawTrafficRow[]>`
-        SELECT "day", SUM("hits")::int AS hits FROM "TrafficStat"
-        WHERE "day" >= ${since} GROUP BY "day" ORDER BY "day"`,
+        SELECT date("day") AS day, SUM("hits") AS hits FROM "TrafficStat"
+        WHERE date("day") >= date(${since}) GROUP BY date("day") ORDER BY date("day")`,
       db.$queryRaw<RawDayRow[]>`
-        SELECT "day", COUNT(*)::int AS n FROM "DailyActive"
-        WHERE "day" >= ${since} GROUP BY "day" ORDER BY "day"`,
+        SELECT date("day") AS day, COUNT(*) AS n FROM "DailyActive"
+        WHERE date("day") >= date(${since}) GROUP BY date("day") ORDER BY date("day")`,
       db.$queryRaw<RawDayRow[]>`
-        SELECT date_trunc('day', "createdAt") AS day, COUNT(*)::int AS n FROM "User"
-        WHERE "createdAt" >= ${since} GROUP BY 1 ORDER BY 1`,
+        SELECT date("createdAt") AS day, COUNT(*) AS n FROM "User"
+        WHERE "createdAt" >= ${since} GROUP BY date("createdAt") ORDER BY date("createdAt")`,
       db.$queryRaw<RawAiDayRow[]>`
-        SELECT date_trunc('day', "createdAt") AS day, COUNT(*)::int AS n,
-          COUNT(*) FILTER (WHERE "ok")::int AS ok
-        FROM "AIUsage" WHERE "createdAt" >= ${since} GROUP BY 1 ORDER BY 1`,
+        SELECT date("createdAt") AS day, COUNT(*) AS n,
+          SUM(CASE WHEN "ok" THEN 1 ELSE 0 END) AS ok
+        FROM "AIUsage" WHERE "createdAt" >= ${since} GROUP BY date("createdAt") ORDER BY date("createdAt")`,
       db.$queryRaw<{ route: string; method: string; hits: number }[]>`
-        SELECT "route", "method", SUM("hits")::int AS hits FROM "TrafficStat"
+        SELECT "route", "method", SUM("hits") AS hits FROM "TrafficStat"
         WHERE "day" >= ${since7} GROUP BY "route", "method" ORDER BY 3 DESC LIMIT 10`,
       db.$queryRaw<{ feature: string; n: number; ok: number }[]>`
-        SELECT "feature", COUNT(*)::int AS n, COUNT(*) FILTER (WHERE "ok")::int AS ok
+        SELECT "feature", COUNT(*) AS n, SUM(CASE WHEN "ok" THEN 1 ELSE 0 END) AS ok
         FROM "AIUsage" WHERE "createdAt" >= ${since7} GROUP BY "feature" ORDER BY 2 DESC`,
       db.user.findMany({
         orderBy: { createdAt: 'desc' },
@@ -95,13 +95,14 @@ async function __canvix_get(req: NextRequest) {
       // so coverage is the count of rows whose CSV contains the slot name.
       // Aggregate-only posture: usernames never ride along.
       db.$queryRaw<{ users: number; providers: number }[]>`
-        SELECT COUNT(DISTINCT "userId")::int AS users, COUNT(*)::int AS providers
+        SELECT COUNT(DISTINCT "userId") AS users, COUNT(*) AS providers
         FROM "UserAIProvider"`,
       db.$queryRaw<{ slot: string; n: number }[]>`
-        SELECT s.slot, COUNT(*)::int AS n FROM "UserAIProvider" p,
-        unnest(ARRAY['text','vision','image','imageEdit','video']) AS s(slot)
-        WHERE ',' || p.slots || ',' LIKE '%,' || s.slot || ',%'
-        GROUP BY s.slot`,
+        SELECT s.value AS slot, COUNT(p.id) AS n
+        FROM json_each('["text","vision","image","imageEdit","video"]') AS s
+        LEFT JOIN "UserAIProvider" p
+          ON instr(',' || p.slots || ',', ',' || s.value || ',') > 0
+        GROUP BY s.value`,
     ])
     const dbLatencyMs = Date.now() - probeStart
 

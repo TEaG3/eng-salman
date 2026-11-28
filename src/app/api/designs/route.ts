@@ -28,19 +28,17 @@ async function resolveOwnFolder(
   const token = readAnonToken(req)
   const anonKey = ownerId ? null : token ? anonKeyHash(token) : null
   if (!ownerId && !anonKey) return { ok: false, status: 404 }
-  const owned = await db.$queryRawUnsafe<{ id: string }[]>(
-    `SELECT id FROM "Folder" WHERE id = $1 AND (
-      ("ownerId" = $2 AND $2 IS NOT NULL) OR ("anonKey" = $3 AND $3 IS NOT NULL))`,
-    rawFolderId,
-    ownerId,
-    anonKey,
-  )
-  if (owned.length === 0) return { ok: false, status: 404 }
+  const scope = ownerId ? { ownerId } : { anonKey: anonKey! }
+  const owned = await db.folder.findFirst({
+    where: { id: rawFolderId, ...scope },
+    select: { id: true },
+  })
+  if (!owned) return { ok: false, status: 404 }
   return { ok: true, folderId: rawFolderId }
 }
 
 // Normalise incoming pages payload (accepts object or legacy JSON string)
-// into a value suitable for the Postgres jsonb column.
+// into a value suitable for Prisma's JSON column.
 function toPages(value: unknown): Prisma.InputJsonValue {
   if (typeof value === 'string') {
     try { return JSON.parse(value) as Prisma.InputJsonValue } catch { return [] }

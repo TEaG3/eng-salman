@@ -60,12 +60,12 @@ export interface TemplateSyncResult {
   skipped: boolean
 }
 
-// Typed template list cast for the Postgres jsonb column (same
+// Typed template list cast for Prisma's SQLite JSON column (same
 // casts prisma/seed.ts used before this module existed).
 const pagesOf = (t: (typeof TEMPLATES)[number]) => t.pages as unknown as Prisma.InputJsonValue
 
-// v0.17 (Wave 2): field declarations use the same jsonb cast. Plain
-// templates store SQL NULL (DbNull), not the jsonb 'null' literal —
+// v0.17 (Wave 2): field declarations use the same JSON cast. Plain
+// templates store SQL NULL (DbNull), not the JSON 'null' literal —
 // IS NULL filters and the fill route's fallback both rely on it.
 const fieldsOf = (t: (typeof TEMPLATES)[number]) =>
   t.fields ? (t.fields as unknown as Prisma.InputJsonValue) : Prisma.DbNull

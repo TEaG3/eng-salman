@@ -13,14 +13,21 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const queryRaw = vi.hoisted(() => vi.fn())
-const executeRaw = vi.hoisted(() => vi.fn())
+const folderFindMany = vi.hoisted(() => vi.fn())
+const designGroupBy = vi.hoisted(() => vi.fn())
 const folderCount = vi.hoisted(() => vi.fn())
 const folderCreate = vi.hoisted(() => vi.fn())
+const folderUpdateMany = vi.hoisted(() => vi.fn())
+const folderDeleteMany = vi.hoisted(() => vi.fn())
 const dbMock = vi.hoisted(() => ({
-  $queryRawUnsafe: queryRaw,
-  $executeRawUnsafe: executeRaw,
-  folder: { count: folderCount, create: folderCreate },
+  folder: {
+    findMany: folderFindMany,
+    count: folderCount,
+    create: folderCreate,
+    updateMany: folderUpdateMany,
+    deleteMany: folderDeleteMany,
+  },
+  design: { groupBy: designGroupBy },
 }))
 vi.mock('@/lib/db', () => ({ db: dbMock }))
 
@@ -80,43 +87,49 @@ function postReq(opts: { user?: unknown; anon?: string | null; body?: unknown; o
 
 beforeEach(() => {
   vi.clearAllMocks()
+  folderFindMany.mockResolvedValue([])
+  designGroupBy.mockResolvedValue([])
 })
 
 describe('GET /api/folders', () => {
   it('returns the caller scoping query with counts', async () => {
-    queryRaw.mockResolvedValueOnce([
-      { id: 'f1', name: 'Client work', createdAt: new Date('2026-11-01T00:00:00Z'), designCount: 2 },
+    folderFindMany.mockResolvedValueOnce([
+      { id: 'f1', name: 'Client work', createdAt: new Date('2026-11-01T00:00:00Z') },
     ])
+    designGroupBy.mockResolvedValueOnce([{ folderId: 'f1', _count: { _all: 2 } }])
     const res = await GET(getReq({ user: USER_A }))
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.folders).toEqual([
       { id: 'f1', name: 'Client work', createdAt: '2026-11-01T00:00:00.000Z', designCount: 2 },
     ])
-    // the SQL must scope by the ownerId, never the anonKey
-    const sql = queryRaw.mock.calls[0][0] as string
-    expect(sql).toContain('FROM "Folder" f')
-    expect(sql).toContain('"ownerId" = $1')
-    expect(queryRaw.mock.calls[0][1]).toBe('user-a')
-    expect(queryRaw.mock.calls[0][2]).toBeNull()
-    // the design-count join only counts LIVE designs
-    expect(sql).toContain('d."deletedAt" IS NULL')
+    expect(folderFindMany.mock.calls[0][0]).toEqual({
+      where: { ownerId: 'user-a' },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+      select: { id: true, name: true, createdAt: true },
+    })
+    expect(designGroupBy.mock.calls[0][0]).toEqual({
+      by: ['folderId'],
+      where: { folderId: { in: ['f1'] }, deletedAt: null },
+      _count: { _all: true },
+    })
   })
 
   it('scopes anonymous callers by their anonKey', async () => {
-    queryRaw.mockResolvedValueOnce([])
+    folderFindMany.mockResolvedValueOnce([])
     const res = await GET(getReq({ anon: 'tok-1' }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ folders: [] })
-    expect(queryRaw.mock.calls[0][1]).toBeNull()
-    expect(queryRaw.mock.calls[0][2]).toBe('hash(tok-1)')
+    expect(folderFindMany.mock.calls[0][0].where).toEqual({ anonKey: 'hash(tok-1)' })
+    expect(designGroupBy).not.toHaveBeenCalled()
   })
 
   it('attribution-less caller gets an honest empty tree, no SQL', async () => {
     const res = await GET(getReq())
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ folders: [] })
-    expect(queryRaw).not.toHaveBeenCalled()
+    expect(folderFindMany).not.toHaveBeenCalled()
   })
 })
 
@@ -175,17 +188,18 @@ describe('POST /api/folders', () => {
 
 describe('PATCH /api/folders/[id] (rename)', () => {
   it('renames within the attribution', async () => {
-    executeRaw.mockResolvedValueOnce(1)
+    folderUpdateMany.mockResolvedValueOnce({ count: 1 })
     const res = await PATCH(idReq('f1', { user: USER_A, body: { name: 'Renamed' } }), { params: Promise.resolve({ id: 'f1' }) })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true, name: 'Renamed' })
-    const sql = executeRaw.mock.calls[0][0] as string
-    expect(sql).toContain('UPDATE "Folder"')
-    expect(sql).toContain('"ownerId" = $2')
+    expect(folderUpdateMany.mock.calls[0][0]).toEqual({
+      where: { id: 'f1', ownerId: 'user-a' },
+      data: { name: 'Renamed' },
+    })
   })
 
   it('foreign id is a flat 404', async () => {
-    executeRaw.mockResolvedValueOnce(0)
+    folderUpdateMany.mockResolvedValueOnce({ count: 0 })
     const res = await PATCH(idReq('f-foreign', { user: USER_A, body: { name: 'Nope' } }), { params: Promise.resolve({ id: 'f-foreign' }) })
     expect(res.status).toBe(404)
   })
@@ -193,7 +207,7 @@ describe('PATCH /api/folders/[id] (rename)', () => {
   it('attribution-less caller is a flat 404', async () => {
     const res = await PATCH(idReq('f1', { body: { name: 'Nope' } }), { params: Promise.resolve({ id: 'f1' }) })
     expect(res.status).toBe(404)
-    expect(executeRaw).not.toHaveBeenCalled()
+    expect(folderUpdateMany).not.toHaveBeenCalled()
   })
 
   it('cross-origin PATCH is rejected by the CSRF guard', async () => {
@@ -204,24 +218,27 @@ describe('PATCH /api/folders/[id] (rename)', () => {
 
 describe('DELETE /api/folders/[id]', () => {
   it('deletes the folder row (designs unfile via the FK, not here)', async () => {
-    executeRaw.mockResolvedValueOnce(1)
+    folderDeleteMany.mockResolvedValueOnce({ count: 1 })
     const res = await DELETE(idReq('f1', { user: USER_A, method: 'DELETE' }), { params: Promise.resolve({ id: 'f1' }) })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true })
-    const sql = executeRaw.mock.calls[0][0] as string
-    expect(sql).toContain('DELETE FROM "Folder"')
+    expect(folderDeleteMany.mock.calls[0][0]).toEqual({
+      where: { id: 'f1', ownerId: 'user-a' },
+    })
   })
 
   it('foreign id is a flat 404', async () => {
-    executeRaw.mockResolvedValueOnce(0)
+    folderDeleteMany.mockResolvedValueOnce({ count: 0 })
     const res = await DELETE(idReq('f-foreign', { user: USER_A, method: 'DELETE' }), { params: Promise.resolve({ id: 'f-foreign' }) })
     expect(res.status).toBe(404)
   })
 
   it('anonymous caller scopes by anonKey', async () => {
-    executeRaw.mockResolvedValueOnce(1)
+    folderDeleteMany.mockResolvedValueOnce({ count: 1 })
     const res = await DELETE(idReq('f1', { anon: 'tok-1', method: 'DELETE' }), { params: Promise.resolve({ id: 'f1' }) })
     expect(res.status).toBe(200)
-    expect(executeRaw.mock.calls[0][3]).toBe('hash(tok-1)')
+    expect(folderDeleteMany.mock.calls[0][0]).toEqual({
+      where: { id: 'f1', anonKey: 'hash(tok-1)' },
+    })
   })
 })

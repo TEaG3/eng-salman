@@ -13,14 +13,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const queryRaw = vi.hoisted(() => vi.fn())
 const executeRaw = vi.hoisted(() => vi.fn())
+const mediaFindFirst = vi.hoisted(() => vi.fn())
 const mediaCreate = vi.hoisted(() => vi.fn())
 const mediaUpdate = vi.hoisted(() => vi.fn())
 const mediaDelete = vi.hoisted(() => vi.fn())
 const mediaDeleteMany = vi.hoisted(() => vi.fn())
 const dbMock = vi.hoisted(() => ({
-  $queryRawUnsafe: queryRaw,
-  $executeRawUnsafe: executeRaw,
-  media: { create: mediaCreate, update: mediaUpdate, delete: mediaDelete, deleteMany: mediaDeleteMany },
+  $queryRaw: queryRaw,
+  $executeRaw: executeRaw,
+  media: {
+    findFirst: mediaFindFirst,
+    create: mediaCreate,
+    update: mediaUpdate,
+    delete: mediaDelete,
+    deleteMany: mediaDeleteMany,
+  },
 }))
 vi.mock('@/lib/db', () => ({ db: dbMock }))
 vi.mock('@/lib/observability', () => ({
@@ -47,6 +54,9 @@ const SVG_POC = Buffer.from(
 beforeEach(() => {
   vi.clearAllMocks()
   getSessionUserMock.mockResolvedValue(null)
+  queryRaw.mockResolvedValue([{ used: 0, len: PNG.length }])
+  executeRaw.mockResolvedValue(1)
+  mediaFindFirst.mockResolvedValue(null)
   mediaCreate.mockResolvedValue({ id: 'm-new' })
   mediaUpdate.mockResolvedValue({ id: 'm-new' })
   mediaDelete.mockResolvedValue({ id: 'gone' })
@@ -128,14 +138,14 @@ describe('POST /api/media — init (CWE-79 fix)', () => {
 
 describe('PATCH /api/media/[id] — ownership (CWE-79 fix)', () => {
   it('404s before any byte write when the caller has no attribution', async () => {
-    queryRaw.mockResolvedValue([row()])
+    mediaFindFirst.mockResolvedValueOnce(row())
     const res = await PATCH(patchChunk('m-new', 0, Buffer.from('chunk')), { params: Promise.resolve({ id: 'm-new' }) })
     expect(res.status).toBe(404)
     expect(executeRaw).not.toHaveBeenCalled()
   })
 
   it('404s when the caller is not the row owner (flat — no existence oracle)', async () => {
-    queryRaw.mockResolvedValue([row()])
+    mediaFindFirst.mockResolvedValueOnce(row())
     const res = await PATCH(patchChunk('m-new', 0, Buffer.from('chunk'), `canvix_anon=someone-else`),
       { params: Promise.resolve({ id: 'm-new' }) })
     expect(res.status).toBe(404)
@@ -143,9 +153,8 @@ describe('PATCH /api/media/[id] — ownership (CWE-79 fix)', () => {
   })
 
   it('appends for the row owner', async () => {
-    queryRaw
-      .mockResolvedValueOnce([row()]) // ownership
-      .mockResolvedValueOnce([{ len: 5 }]) // post-append length
+    mediaFindFirst.mockResolvedValueOnce(row()) // ownership
+    queryRaw.mockResolvedValueOnce([{ len: 5 }]) // post-append length
     executeRaw.mockResolvedValue(1)
     const res = await PATCH(patchChunk('m-new', 0, Buffer.from('chunk'), `canvix_anon=${ANON}`),
       { params: Promise.resolve({ id: 'm-new' }) })
@@ -158,9 +167,7 @@ describe('PATCH /api/media/[id] — ownership (CWE-79 fix)', () => {
 
 describe('PUT /api/media/[id] — finalize (CWE-79 fix)', () => {
   it('rejects SVG bytes smuggled under an allowed mime — the PoC upload', async () => {
-    queryRaw
-      .mockResolvedValueOnce([{ len: SVG_POC.length }])
-      .mockResolvedValueOnce([row({ bytes: SVG_POC })])
+    mediaFindFirst.mockResolvedValueOnce(row({ bytes: SVG_POC }))
     const res = await PUT(putFinalize('m-new', SVG_POC.length, `canvix_anon=${ANON}`),
       { params: Promise.resolve({ id: 'm-new' }) })
     expect(res.status).toBe(415)
@@ -169,9 +176,7 @@ describe('PUT /api/media/[id] — finalize (CWE-79 fix)', () => {
   })
 
   it('rejects a legacy-shaped row (mime image/svg+xml) even from its owner', async () => {
-    queryRaw
-      .mockResolvedValueOnce([{ len: SVG_POC.length }])
-      .mockResolvedValueOnce([row({ bytes: SVG_POC, mime: 'image/svg+xml' })])
+    mediaFindFirst.mockResolvedValueOnce(row({ bytes: SVG_POC, mime: 'image/svg+xml' }))
     const res = await PUT(putFinalize('m-new', SVG_POC.length, `canvix_anon=${ANON}`),
       { params: Promise.resolve({ id: 'm-new' }) })
     expect(res.status).toBe(415)
@@ -179,9 +184,7 @@ describe('PUT /api/media/[id] — finalize (CWE-79 fix)', () => {
   })
 
   it('404s a non-owner before reading bytes or hashing', async () => {
-    queryRaw
-      .mockResolvedValueOnce([{ len: PNG.length }])
-      .mockResolvedValueOnce([row({ ownerId: 'user-a', anonKey: null })])
+    mediaFindFirst.mockResolvedValueOnce(row({ ownerId: 'user-a', anonKey: null }))
     const res = await PUT(putFinalize('m-new', PNG.length, `canvix_anon=${ANON}`),
       { params: Promise.resolve({ id: 'm-new' }) })
     expect(res.status).toBe(404)
@@ -189,10 +192,9 @@ describe('PUT /api/media/[id] — finalize (CWE-79 fix)', () => {
   })
 
   it('finalizes a verified PNG for its owner', async () => {
-    queryRaw
-      .mockResolvedValueOnce([{ len: PNG.length }])
-      .mockResolvedValueOnce([row()])
-      .mockResolvedValueOnce([]) // no dupe
+    mediaFindFirst
+      .mockResolvedValueOnce(row())
+      .mockResolvedValueOnce(null) // no dupe
     const res = await PUT(putFinalize('m-new', PNG.length, `canvix_anon=${ANON}`),
       { params: Promise.resolve({ id: 'm-new' }) })
     expect(res.status).toBe(200)
@@ -206,7 +208,7 @@ describe('PUT /api/media/[id] — finalize (CWE-79 fix)', () => {
 
 describe('GET /api/media/[id] — stream hardening (CWE-79 fix)', () => {
   it('serves the stored SVG row (the report end state) as an inert download', async () => {
-    queryRaw.mockResolvedValue([{ bytes: SVG_POC, mime: 'image/svg+xml' }])
+    mediaFindFirst.mockResolvedValueOnce({ bytes: SVG_POC, mime: 'image/svg+xml' })
     const res = await GET(getMedia('m-evil'), { params: Promise.resolve({ id: 'm-evil' }) })
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toBe('application/octet-stream')
@@ -217,7 +219,7 @@ describe('GET /api/media/[id] — stream hardening (CWE-79 fix)', () => {
   })
 
   it('downgrades a legacy row whose bytes no longer prove the claim', async () => {
-    queryRaw.mockResolvedValue([{ bytes: SVG_POC, mime: 'image/png' }])
+    mediaFindFirst.mockResolvedValueOnce({ bytes: SVG_POC, mime: 'image/png' })
     const res = await GET(getMedia('m-legacy'), { params: Promise.resolve({ id: 'm-legacy' }) })
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toBe('application/octet-stream')
@@ -225,7 +227,7 @@ describe('GET /api/media/[id] — stream hardening (CWE-79 fix)', () => {
   })
 
   it('serves a verified raster inline — the editor flow is unchanged', async () => {
-    queryRaw.mockResolvedValue([{ bytes: PNG, mime: 'image/png' }])
+    mediaFindFirst.mockResolvedValueOnce({ bytes: PNG, mime: 'image/png' })
     const res = await GET(getMedia('m-good'), { params: Promise.resolve({ id: 'm-good' }) })
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toBe('image/png')
@@ -236,7 +238,7 @@ describe('GET /api/media/[id] — stream hardening (CWE-79 fix)', () => {
 
   it('serves real audio/video containers inline (audio/wav)', async () => {
     const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0x08, 0, 0]), Buffer.from('WAVEfmt ')])
-    queryRaw.mockResolvedValue([{ bytes: WAV, mime: 'audio/wav' }])
+    mediaFindFirst.mockResolvedValueOnce({ bytes: WAV, mime: 'audio/wav' })
     const res = await GET(getMedia('m-wav'), { params: Promise.resolve({ id: 'm-wav' }) })
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toBe('audio/wav')
@@ -244,7 +246,7 @@ describe('GET /api/media/[id] — stream hardening (CWE-79 fix)', () => {
   })
 
   it('Range requests carry the same hardening (206 path)', async () => {
-    queryRaw.mockResolvedValue([{ bytes: SVG_POC, mime: 'image/svg+xml' }])
+    mediaFindFirst.mockResolvedValueOnce({ bytes: SVG_POC, mime: 'image/svg+xml' })
     const res = await GET(getMedia('m-evil', 'bytes=0-9'), { params: Promise.resolve({ id: 'm-evil' }) })
     expect(res.status).toBe(206)
     expect(res.headers.get('content-type')).toBe('application/octet-stream')

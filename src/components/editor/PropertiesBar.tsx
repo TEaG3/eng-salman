@@ -29,7 +29,13 @@ import { IMAGE_FILTER_PRESETS, applyPresetToImageData, isImageFilterId, clampFil
 import { MASK_SHAPES, MASK_SHAPE_LABELS, isMaskShape, maskPolygon } from '@/lib/shapes'
 import { useLoadedImage } from './canvas/use-loaded-image'
 import { ToolbarPopover, SliderRow, IconTile } from './toolbar/popover-kit'
-import { BgRemoverPopover, MagicEraserPopover, EnhanceButton, UpscaleButton, BrushEraserDialog, AltTextPopover, AutoAdjustButton } from './ImageAI'
+import dynamic from 'next/dynamic'
+import type { ComponentProps } from 'react'
+
+const ImageAITools = dynamic<ComponentProps<typeof import('./ImageAI').ImageAITools>>(
+  () => import('./ImageAI').then((m) => m.ImageAITools),
+  { ssr: false },
+)
 
 const ALIGN_ICONS = {
   left: AlignLeft,
@@ -443,16 +449,8 @@ export function ContextToolbar({ variant = 'topbar' }: { variant?: 'topbar' | 'm
           {/* v0.18 (Wave 3): shape masks */}
           <MaskPopover el={image} ids={ids} />
           <ImageAdjustPopover el={image} ids={ids} />
-          {/* v0.4 Canva AI image tools */}
-          <BgRemoverPopover el={image} />
-          <MagicEraserPopover el={image} />
-          <EnhanceButton el={image} />
-          {/* v0.26: instant local auto-adjust (brightness/contrast/saturation) */}
-          <AutoAdjustButton el={image} ids={ids} />
-          {/* v0.19 (Wave 4): local image power tools — any image, offline */}
-          <UpscaleButton el={image} />
-          <BrushEraserDialog el={image} />
-          <AltTextPopover el={image} />
+          {/* v0.4 Canva AI image tools — client-only bundle boundary */}
+          <ImageAITools el={image} ids={ids} />
           <Divider />
           <ImageFilterPopover el={image} ids={ids} />
           <ToolbarPopover trigger={(open) => (

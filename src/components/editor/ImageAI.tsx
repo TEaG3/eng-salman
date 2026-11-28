@@ -267,7 +267,14 @@ export function BgRemoverPopover({ el }: { el: ImageElement }) {
     const update = useEditorStore.getState().updateElements
     setPhase('model')
     setProgress(0)
-    const { removeBackground } = await import('@imgly/background-removal')
+    // The ONNX engine is browser-only. Load its ESM browser bundle from a
+    // public CDN at runtime so OpenNext never traces the ~36 MB ONNX WASM into
+    // the Worker server function. The CSP allows this host explicitly.
+    if (typeof window === 'undefined') throw new Error('Local background removal is browser-only.')
+    const loadModule = new Function('url', 'return import(url)') as (url: string) => Promise<{
+      removeBackground: (blob: Blob, options: Record<string, unknown>) => Promise<Blob>
+    }>
+    const { removeBackground } = await loadModule('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm')
     const sendable = await toSendableImage(el.src)
     const blob = await (await fetch(sendable)).blob()
     setPhase('removing')
@@ -1150,5 +1157,23 @@ export function AltTextPopover({ el }: { el: ImageElement }) {
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+
+/** Cloudflare bundle boundary: the image-AI tool module contains the optional
+ * browser-only ONNX runtime. Keep the whole module behind a client-only dynamic
+ * boundary so OpenNext never traces the ONNX WASM into the Worker server bundle. */
+export function ImageAITools({ el, ids }: { el: ImageElement; ids: string[] }) {
+  return (
+    <>
+      <BgRemoverPopover el={el} />
+      <MagicEraserPopover el={el} />
+      <EnhanceButton el={el} />
+      <AutoAdjustButton el={el} ids={ids} />
+      <UpscaleButton el={el} />
+      <BrushEraserDialog el={el} />
+      <AltTextPopover el={el} />
+    </>
   )
 }

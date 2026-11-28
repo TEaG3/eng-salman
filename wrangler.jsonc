@@ -4,8 +4,8 @@
   //
   // Build:     npm run preview   (local workerd preview)
   //            npm run deploy    (build + upload)
-  // Secrets:   npx wrangler secret put DATABASE_URL
-  //            npx wrangler secret put ZAI_BASE_URL   (optional AI provider)
+  // D1:        database is bound as env.DB below; no DATABASE_URL needed.
+  // Secrets:   npx wrangler secret put ZAI_BASE_URL   (optional AI provider)
   //            npx wrangler secret put ZAI_API_KEY    (optional AI provider)
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
@@ -16,12 +16,19 @@
   // nodejs_compat v2 (fuller Node API surface for node:crypto etc.).
   "compatibility_date": "2026-09-07",
   "compatibility_flags": [
-    // Node.js APIs for Prisma's pg driver (node:net/node:tls sockets),
-    // node:crypto scrypt auth, node:http MCP transport.
+    // Node.js compatibility for node:crypto scrypt auth and node:http MCP transport.
     "nodejs_compat",
     // fetch() may only reach the public internet — defense-in-depth for
     // the MCP fetch tool on runtimes where we cannot pin DNS ourselves.
     "global_fetch_strictly_public"
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "midad-db",
+      "database_id": "65cca51f-5ac0-4123-92b8-c1938a0c721b",
+      "migrations_dir": "prisma/d1-migrations"
+    }
   ],
   "assets": {
     "directory": ".open-next/assets",

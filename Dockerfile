@@ -62,8 +62,7 @@ RUN npm ci --no-audit --no-fund \
  # a silently skipped postinstall must be a build error here, not a
  # runtime 500 on every DB route
  && test -f src/generated/prisma/internal/class.ts \
- && grep -q "WebAssembly.compile" src/generated/prisma/internal/class.ts \
- || (echo "✗ prisma generate / wasm patch did not run — is postinstall intact?" && exit 1)
+ || (echo "✗ prisma generate did not emit the generated client — is postinstall intact?" && exit 1)
 
 # ── 2. builder ────────────────────────────────────────────────────
 FROM node:22-slim AS builder

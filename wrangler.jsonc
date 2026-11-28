@@ -9,7 +9,7 @@
   //            npx wrangler secret put ZAI_API_KEY    (optional AI provider)
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
-  "name": "tea-g3",
+  "name": "midad-d1-preview",
   // Matches Prisma's current Cloudflare guide. Any date ≥ 2025-04-01
   // auto-populates process.env from vars/secrets; ≥ 2024-09-23 enables
   // nodejs_compat v2 (fuller Node API surface for node:crypto etc.).
@@ -38,7 +38,7 @@
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "tea-g3"
+      "service": "midad-d1-preview"
     }
   ],
   "observability": {

@@ -243,7 +243,7 @@ jobs:
   canvas-e2e:
     name: canvas-e2e
     needs: lint-unit
-    if: github.event_name == 'pull_request' && github.head_ref != 'midad-d1-migration'
+    if: github.event_name == 'pull_request' && github.base_ref != 'midad-d1-migration'
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
@@ -320,7 +320,7 @@ jobs:
   # everything inside the image. Runs on ubuntu-latest's own Docker.
   docker:
     name: docker
-    if: github.event_name != 'pull_request' || github.head_ref != 'midad-d1-migration'
+    if: github.event_name != 'pull_request' || github.base_ref != 'midad-d1-migration'
     needs: d1-prep
     runs-on: ubuntu-latest
     timeout-minutes: 25

@@ -1152,3 +1152,21 @@ export function AltTextPopover({ el }: { el: ImageElement }) {
     </Popover>
   )
 }
+
+
+/** Cloudflare bundle boundary: the image-AI tool module contains the optional
+ * browser-only ONNX runtime. Keep the whole module behind a client-only dynamic
+ * boundary so OpenNext never traces the ONNX WASM into the Worker server bundle. */
+export function ImageAITools({ el, ids }: { el: ImageElement; ids: string[] }) {
+  return (
+    <>
+      <BgRemoverPopover el={el} />
+      <MagicEraserPopover el={el} />
+      <EnhanceButton el={el} />
+      <AutoAdjustButton el={el} ids={ids} />
+      <UpscaleButton el={el} />
+      <BrushEraserDialog el={el} />
+      <AltTextPopover el={el} />
+    </>
+  )
+}

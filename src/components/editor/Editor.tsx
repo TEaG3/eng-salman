@@ -103,6 +103,7 @@ export default function Editor() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const commentsOpen = useEditorStore((s) => s.commentsOpen)
+  const setCommentsOpen = useEditorStore((s) => s.setCommentsOpen)
   const animateOpen = useEditorStore((s) => s.animateOpen)
   const setAnimateOpen = useEditorStore((s) => s.setAnimateOpen)
 
@@ -560,7 +561,7 @@ export default function Editor() {
                   </Button>
                 </div>
               )}
-              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">{<CommentsPanel />}</div>
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain"><CommentsPanel /></div>
             </aside>
           </>
         ) : (

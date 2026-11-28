@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encryptCredential, isEncryptedCredential, maskStoredCredential, openCredential } from './credential-encryption'
 
-const KEY = '0'.repeat(32)
+const KEY = '0'.repeat(64)
 
 afterEach(() => vi.unstubAllEnvs())
 

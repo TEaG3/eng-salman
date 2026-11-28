@@ -136,6 +136,7 @@ export default function CanvasStage() {
   const prevPanRef = useRef(pan)
   const panGestureRef = useRef<{ active: boolean; startX: number; startY: number; baseX: number; baseY: number } | null>(null)
   const pinchRef = useRef<{ dist: number; zoom: number; mid: { x: number; y: number }; pan: { x: number; y: number } } | null>(null)
+  const longPressRef = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; targetId: string | null } | null>(null)
 
   const page = currentPageData({ pages, currentPage })
   // v0.18 (Wave 3): grid overlay prefs + per-page size override
@@ -580,6 +581,10 @@ export default function CanvasStage() {
   const handleStageTouchStart = (e: KonvaEventObject<TouchEvent>) => {
     if (editingMode !== 'editing' || tool === 'draw') return
     if (e.evt.touches.length === 2) {
+      if (longPressRef.current) {
+        clearTimeout(longPressRef.current.timer)
+        longPressRef.current = null
+      }
       const [a, b] = [e.evt.touches[0], e.evt.touches[1]]
       const container = containerRef.current?.getBoundingClientRect()
       if (!container) return
@@ -592,10 +597,30 @@ export default function CanvasStage() {
       panGestureRef.current = null
       return
     }
+    const touch = e.evt.touches[0]
+    if (!touch) return
     const target = e.target
+    const elementTarget = target.name() === 'cv-element' ? target : target.findAncestor?.('.cv-element', true)
+    const elementId = elementTarget?.id() || null
+    if (elementId) {
+      const x = touch.clientX
+      const y = touch.clientY
+      const timer = setTimeout(() => {
+        const current = longPressRef.current
+        if (!current || current.targetId !== elementId) return
+        const point = pagePoint(x, y)
+        if (!point) return
+        const selected = useEditorStore.getState().selectedIds
+        if (!selected.includes(elementId)) setSelection([elementId])
+        setCtxMenu({ x, y, kind: 'element' })
+        longPressRef.current = null
+      }, 550)
+      longPressRef.current = { timer, x, y, targetId: elementId }
+      return
+    }
     if (target === e.target.getStage() || target.name() === 'page-bg') {
       clearSelection()
-      if (e.evt.touches[0]) beginPan(e.evt.touches[0].clientX, e.evt.touches[0].clientY)
+      beginPan(touch.clientX, touch.clientY)
     }
   }
 
@@ -640,7 +665,11 @@ export default function CanvasStage() {
         const factor = dist / pinch.dist
         const nextZoom = clamp(pinch.zoom * factor, 0.05, 8)
         const pagePt = { x: (pinch.mid.x - pinch.pan.x) / pinch.zoom, y: (pinch.mid.y - pinch.pan.y) / pinch.zoom }
-        const nextPan = { x: pinch.mid.x - pagePt.x * nextZoom, y: pinch.mid.y - pagePt.y * nextZoom }
+        const currentMid = {
+          x: (a.clientX + b.clientX) / 2 - container.left,
+          y: (a.clientY + b.clientY) / 2 - container.top,
+        }
+        const nextPan = { x: currentMid.x - pagePt.x * nextZoom, y: currentMid.y - pagePt.y * nextZoom }
         userZoomedRef.current = true
         prevZoomRef.current = nextZoom
         prevPanRef.current = nextPan
@@ -650,10 +679,24 @@ export default function CanvasStage() {
         return
       }
       if (e.touches.length === 1) {
-        movePan(e.touches[0].clientX, e.touches[0].clientY)
+        const touch = e.touches[0]
+        const lp = longPressRef.current
+        if (lp) {
+          if (Math.hypot(touch.clientX - lp.x, touch.clientY - lp.y) > 12) {
+            clearTimeout(lp.timer)
+            longPressRef.current = null
+          }
+          return
+        }
+        movePan(touch.clientX, touch.clientY)
       }
     }
     const onTouchEnd = (e: TouchEvent) => {
+      const lp = longPressRef.current
+      if (lp) {
+        clearTimeout(lp.timer)
+        longPressRef.current = null
+      }
       if (pinchRef.current && e.touches.length < 2) pinchRef.current = null
       if (e.touches.length === 0) endPan()
     }
@@ -668,6 +711,10 @@ export default function CanvasStage() {
       window.removeEventListener('touchmove', onTouchMove)
       window.removeEventListener('touchend', onTouchEnd)
       window.removeEventListener('touchcancel', onTouchEnd)
+      if (longPressRef.current) {
+        clearTimeout(longPressRef.current.timer)
+        longPressRef.current = null
+      }
     }
   }, [pan, zoom, page])
 

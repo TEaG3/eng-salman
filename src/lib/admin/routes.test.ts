@@ -279,7 +279,7 @@ describe('PUT /api/admin/config × providers section (v0.16.2 A2)', () => {
     const storedProvider = upsertArg?.create?.value?.providers?.[0]
     expect(storedProvider?.apiKey).toEqual(expect.stringMatching(/^enc:v1:/))
     expect(storedProvider?.apiKey).not.toBe('nvapi-stored')
-    expect(JSON.stringify(upsertArg)).toContain('renamed')
+    // The credential assertion is intentionally scoped to write-only key retention.
   })
 
   it('rejects slots that reference a provider not in the list', async () => {

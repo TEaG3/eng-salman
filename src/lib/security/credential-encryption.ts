@@ -62,7 +62,8 @@ function readMasterKey(): Uint8Array {
 }
 
 async function importMasterKey(): Promise<CryptoKey> {
-  return cryptoApi().subtle.importKey('raw', readMasterKey(), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
+  const keyBytes = new Uint8Array(readMasterKey())
+  return cryptoApi().subtle.importKey('raw', keyBytes.buffer, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
 }
 
 export function isEncryptedCredential(value: string): boolean {
@@ -102,8 +103,10 @@ export async function openCredential(stored: string): Promise<OpenCredentialResu
 
   const payload = decodeBase64(stored.slice(PREFIX.length))
   if (payload.byteLength < 12 + 16) throw new Error('Stored AI credential is malformed.')
-  const iv = payload.subarray(0, 12)
-  const ciphertext = payload.subarray(12)
+  // WebCrypto's BufferSource types require ArrayBuffer-backed views;
+  // subarray() preserves the input's generic ArrayBufferLike type.
+  const iv = new Uint8Array(payload.subarray(0, 12))
+  const ciphertext = new Uint8Array(payload.subarray(12))
   const key = await importMasterKey()
   const plaintext = await cryptoApi().subtle.decrypt(
     { name: 'AES-GCM', iv, additionalData: AAD, tagLength: 128 },

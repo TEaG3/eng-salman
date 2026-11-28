@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encryptCredential, isEncryptedCredential, maskStoredCredential, openCredential } from './credential-encryption'
 
-const KEY = '0123456789abcdef'.repeat(4)
+const KEY = Array.from({ length: 32 }, (_, i) => String(i % 10)).join('')
 
 afterEach(() => vi.unstubAllEnvs())
 

@@ -54,6 +54,33 @@ async function openEditor(page: Page, designId: string) {
   await expect(page.getByLabel('Design canvas')).toBeVisible({ timeout: 60_000 })
 }
 
+async function waitForTextRendered(page: Page) {
+  await page.waitForFunction(
+    () => {
+      const scope = document.querySelector('main[aria-label="Design canvas"]')
+      const canvases = Array.from((scope ?? document).querySelectorAll('canvas'))
+      const biggest = canvases.reduce<HTMLCanvasElement | null>(
+        (best, canvas) => (!best || canvas.width * canvas.height > best.width * best.height ? canvas : best),
+        null,
+      )
+      if (!biggest) return false
+      try {
+        const context = biggest.getContext('2d')
+        if (!context) return false
+        const pixels = context.getImageData(0, 0, biggest.width, biggest.height).data
+        for (let i = 0; i < pixels.length; i += 16) {
+          if (pixels[i] === 0x1f && pixels[i + 1] === 0x22 && pixels[i + 2] === 0x26) return true
+        }
+        return false
+      } catch {
+        return false
+      }
+    },
+    undefined,
+    { timeout: 30_000, polling: 250 },
+  )
+}
+
 async function docTexts(page: Page, designId: string): Promise<string[]> {
   const res = await page.request.get(`/api/designs/${designId}`)
   expect(res.status()).toBe(200)
@@ -96,7 +123,7 @@ test.describe('DesignSpec compiled poster in the real editor', () => {
     const elements = result.pages[0].elements as unknown as { type: string; text?: string; x: number; y: number; width: number; height: number }[]
     const subline = elements.find((e) => e.type === 'text' && e.text === 'Oct 18 · Dachigam Grounds · Srinagar')
     expect(subline).toBeTruthy()
-    const zoomPct = Number.parseInt((await page.getByLabel('Zoom options').textContent()) ?? '0', 10)
+    const zoomPct = Number.parseInt((await page.getByLabel('خيارات التكبير').textContent()) ?? '0', 10)
     expect(zoomPct, 'live zoom label readable').toBeGreaterThan(0)
     const zoom = zoomPct / 100
     const box = (await page.getByLabel('Design canvas').boundingBox())!
@@ -186,6 +213,7 @@ test.describe('MIDAD mobile touch targets', () => {
       720,
     )
     await openEditor(page, designId)
+    await waitForTextRendered(page)
 
     const canvas = page.getByTestId('canvas-stage')
     await expect(canvas).toHaveAttribute('data-touch-handle-size', '18')

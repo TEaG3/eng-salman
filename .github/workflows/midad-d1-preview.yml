@@ -1,6 +1,8 @@
 name: MIDAD D1 Preview
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [midad-d1-migration]
   workflow_dispatch:

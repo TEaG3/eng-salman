@@ -54,6 +54,71 @@ async function openEditor(page: Page, designId: string) {
   await expect(page.getByLabel('Design canvas')).toBeVisible({ timeout: 60_000 })
 }
 
+async function waitForTextRendered(page: Page) {
+  await page.waitForFunction(
+    () => {
+      const scope = document.querySelector('main[aria-label="Design canvas"]')
+      const canvases = Array.from((scope ?? document).querySelectorAll('canvas'))
+      const biggest = canvases.reduce<HTMLCanvasElement | null>(
+        (best, canvas) => (!best || canvas.width * canvas.height > best.width * best.height ? canvas : best),
+        null,
+      )
+      if (!biggest) return false
+      try {
+        const context = biggest.getContext('2d')
+        if (!context) return false
+        const pixels = context.getImageData(0, 0, biggest.width, biggest.height).data
+        for (let i = 0; i < pixels.length; i += 16) {
+          if (pixels[i] === 0x1f && pixels[i + 1] === 0x22 && pixels[i + 2] === 0x26) return true
+        }
+        return false
+      } catch {
+        return false
+      }
+    },
+    undefined,
+    { timeout: 30_000, polling: 250 },
+  )
+}
+
+/** Return the visible center of the dark text pixels in CSS viewport coordinates.
+ * This avoids tapping the page center when the text's glyph bounds are smaller. */
+async function renderedTextCenter(page: Page): Promise<{ x: number; y: number }> {
+  return page.evaluate(() => {
+    const scope = document.querySelector('main[aria-label="Design canvas"]')
+    const canvases = Array.from((scope ?? document).querySelectorAll('canvas'))
+    const canvas = canvases.reduce<HTMLCanvasElement | null>(
+      (best, item) => (!best || item.width * item.height > best.width * best.height ? item : best),
+      null,
+    )
+    if (!canvas) throw new Error('Konva canvas not found')
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Konva 2D context unavailable')
+    const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
+    let minX = width
+    let minY = height
+    let maxX = -1
+    let maxY = -1
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4
+        if (data[i] === 0x1f && data[i + 1] === 0x22 && data[i + 2] === 0x26 && data[i + 3] > 0) {
+          minX = Math.min(minX, x)
+          minY = Math.min(minY, y)
+          maxX = Math.max(maxX, x)
+          maxY = Math.max(maxY, y)
+        }
+      }
+    }
+    if (maxX < 0) throw new Error('Rendered text pixels not found')
+    const rect = canvas.getBoundingClientRect()
+    return {
+      x: rect.left + ((minX + maxX) / 2) * (rect.width / width),
+      y: rect.top + ((minY + maxY) / 2) * (rect.height / height),
+    }
+  })
+}
+
 async function docTexts(page: Page, designId: string): Promise<string[]> {
   const res = await page.request.get(`/api/designs/${designId}`)
   expect(res.status()).toBe(200)
@@ -96,7 +161,7 @@ test.describe('DesignSpec compiled poster in the real editor', () => {
     const elements = result.pages[0].elements as unknown as { type: string; text?: string; x: number; y: number; width: number; height: number }[]
     const subline = elements.find((e) => e.type === 'text' && e.text === 'Oct 18 · Dachigam Grounds · Srinagar')
     expect(subline).toBeTruthy()
-    const zoomPct = Number.parseInt((await page.getByLabel('Zoom options').textContent()) ?? '0', 10)
+    const zoomPct = Number.parseInt((await page.getByLabel('خيارات التكبير').textContent()) ?? '0', 10)
     expect(zoomPct, 'live zoom label readable').toBeGreaterThan(0)
     const zoom = zoomPct / 100
     const box = (await page.getByLabel('Design canvas').boundingBox())!
@@ -186,11 +251,12 @@ test.describe('MIDAD mobile touch targets', () => {
       720,
     )
     await openEditor(page, designId)
+    await waitForTextRendered(page)
 
     const canvas = page.getByTestId('canvas-stage')
     await expect(canvas).toHaveAttribute('data-touch-handle-size', '18')
-    const box = (await page.getByLabel('Design canvas').boundingBox())!
-    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    const textPoint = await renderedTextCenter(page)
+    await page.touchscreen.tap(textPoint.x, textPoint.y)
 
     const toolbar = page.locator('[data-toolbar-variant="mobile"]')
     await expect(toolbar).toBeVisible({ timeout: 10_000 })

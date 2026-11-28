@@ -159,9 +159,9 @@ async function selectViaLayers(page: Page, label: string) {
   // The Tools rail is a toggle — when the panel is already open (this
   // suite selects twice), clicking Tools again would close it and hide
   // the tabs. Only navigate when the Layers tab isn't already showing.
-  const layersTab = page.getByRole('button', { name: 'Layers', exact: true })
+  const layersTab = page.getByRole('button', { name: 'الطبقات', exact: true })
   if (!(await layersTab.isVisible().catch(() => false))) {
-    await page.getByRole('button', { name: 'Tools', exact: true }).click()
+    await page.getByRole('button', { name: 'الأدوات', exact: true }).click()
     await layersTab.click()
   }
   await page.getByText(label, { exact: true }).click()
@@ -171,27 +171,23 @@ test.describe('Wave 3 — editor depth parity', () => {
   test.setTimeout(180_000)
 
   test('polygon palette inserts native parametric polygons + stars', async ({ page }) => {
-    const username = await register(page, 'shapes')
-    // fresh design through the dashboard flow
-    await page.goto('/')
-    await page.getByRole('button', { name: /start designing/i }).first().click()
-    await expect(page.getByLabel('Create a design')).toBeVisible()
-    await page.locator('section:has(h2:text("Start a new design")) [aria-label^="Create "]').first().click()
-    await expect(page.getByLabel('Design canvas')).toBeVisible({ timeout: 30_000 })
+    const design = await createDesign(page, `cvx_w3_shapes_${Date.now().toString(36)}`, [])
+    await openEditor(page, design)
     await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
 
-    // Elements panel → Shapes → polygons + stars sections
-    await page.getByRole('button', { name: 'Elements', exact: true }).click()
+    // Elements panel → Shapes → Arabic polygon palette.
+    await page.getByRole('button', { name: 'العناصر', exact: true }).click()
     await page.getByRole('tab', { name: 'Shapes' }).click()
-    await expect(page.getByText('Polygons')).toBeVisible()
-    await expect(page.getByText('Stars')).toBeVisible()
+    await expect(page.getByText('المضلعات')).toBeVisible()
+    await expect(page.getByText('النجوم')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Add Hexagon' }).click()
-
-    // the polygon landed in the document (layers panel shows its auto label)
-    await page.getByRole('button', { name: 'Tools', exact: true }).click()
-    await page.getByRole('button', { name: 'Layers', exact: true }).click()
-    await expect(page.getByText('Polygon', { exact: true }).first()).toBeVisible({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Add سداسي', exact: true }).click()
+    await expect.poll(async () => {
+      const response = await page.request.get(`/api/designs/${design}`)
+      expect(response.status()).toBe(200)
+      const saved = (await response.json()) as { pages: { elements: { type: string; sides?: number }[] }[] }
+      return saved.pages[0].elements.some((element) => element.type === 'polygon' && element.sides === 6)
+    }, { timeout: 15_000 }).toBe(true)
   })
 
   test('image mask picker writes maskShape + document truth', async ({ page }) => {
@@ -233,7 +229,7 @@ test.describe('Wave 3 — editor depth parity', () => {
     await openEditor(page, design)
     await selectViaLayers(page, 'wave3 text')
 
-    await page.getByRole('button', { name: 'List and fit options' }).click()
+    await page.getByRole('button', { name: 'خيارات القوائم والملاءمة' }).click()
     const pop = page.locator('.cv-pop').last()
     await expect(pop).toBeVisible()
 
@@ -319,7 +315,7 @@ test.describe('Wave 3 — editor depth parity', () => {
 
     // speaker notes (exact — the top bar's "Present with speaker notes"
     // also substring-matches a non-exact query)
-    await page.getByRole('button', { name: 'Speaker notes', exact: true }).click()
+    await page.getByRole('button', { name: 'ملاحظات المتحدث', exact: true }).click()
     await page.getByTestId('notes-textarea').fill('Welcome everyone — this is the opening slide.')
     await page.keyboard.press('Escape')
 

@@ -38,6 +38,12 @@ function encodeBase64Url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  return copy.buffer
+}
+
 function readMasterKey(): Uint8Array {
   const configured = process.env.AI_CREDENTIALS_ENCRYPTION_KEY?.trim()
   if (!configured) {
@@ -62,7 +68,7 @@ function readMasterKey(): Uint8Array {
 }
 
 async function importMasterKey(): Promise<CryptoKey> {
-  return cryptoApi().subtle.importKey('raw', readMasterKey(), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
+  return cryptoApi().subtle.importKey('raw', toArrayBuffer(readMasterKey()), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
 }
 
 export function isEncryptedCredential(value: string): boolean {
@@ -76,9 +82,9 @@ export async function encryptCredential(value: string): Promise<string> {
   const iv = cryptoApi().getRandomValues(new Uint8Array(12))
   const key = await importMasterKey()
   const encrypted = await cryptoApi().subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: AAD, tagLength: 128 },
+    { name: 'AES-GCM', iv: toArrayBuffer(iv), additionalData: toArrayBuffer(AAD), tagLength: 128 },
     key,
-    new TextEncoder().encode(value),
+    toArrayBuffer(new TextEncoder().encode(value)),
   )
   const ciphertext = new Uint8Array(encrypted)
   const combined = new Uint8Array(iv.byteLength + ciphertext.byteLength)
@@ -108,7 +114,7 @@ export async function openCredential(stored: string): Promise<OpenCredentialResu
   const plaintext = await cryptoApi().subtle.decrypt(
     { name: 'AES-GCM', iv, additionalData: AAD, tagLength: 128 },
     key,
-    ciphertext,
+    toArrayBuffer(ciphertext),
   )
   return { value: new TextDecoder().decode(plaintext) }
 }

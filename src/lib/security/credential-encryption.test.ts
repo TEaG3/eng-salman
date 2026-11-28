@@ -52,7 +52,7 @@ describe('credential encryption (AES-256-GCM)', () => {
   })
 
   it('rejects malformed master keys', async () => {
-    vi.stubEnv('AI_CREDENTIALS_ENCRYPTION_KEY', 'not-a-32-byte-key')
+    vi.stubEnv('AI_CREDENTIALS_ENCRYPTION_KEY', 'AAAA')
     await expect(encryptCredential('secret')).rejects.toThrow(/exactly 32 bytes/)
   })
 })

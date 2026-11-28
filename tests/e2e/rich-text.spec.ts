@@ -200,7 +200,7 @@ test.describe('Rich text (v0.15 R1)', () => {
     ])
 
     // ── export SVG: the runs are real tspans with their weights ──
-    await page.getByRole('button', { name: 'Download', exact: true }).click()
+    await page.getByRole('button', { name: 'تنزيل', exact: true }).click()
     await page.getByRole('button', { name: /^SVG\b/ }).click()
     const [download] = await Promise.all([
       page.waitForEvent('download'),

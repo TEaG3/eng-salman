@@ -43,6 +43,7 @@ function req(url: string, init: { method?: string; body?: unknown; cookie?: stri
 }
 
 beforeEach(() => {
+  vi.stubEnv('AI_CREDENTIALS_ENCRYPTION_KEY', '0'.repeat(64))
   vi.clearAllMocks()
   invalidateAdminConfig()
   dbMock.appConfig.findMany.mockResolvedValue([])

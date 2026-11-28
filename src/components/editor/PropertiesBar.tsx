@@ -449,16 +449,8 @@ export function ContextToolbar({ variant = 'topbar' }: { variant?: 'topbar' | 'm
           {/* v0.18 (Wave 3): shape masks */}
           <MaskPopover el={image} ids={ids} />
           <ImageAdjustPopover el={image} ids={ids} />
-          {/* v0.4 Canva AI image tools */}
-          <BgRemoverPopover el={image} />
-          <MagicEraserPopover el={image} />
-          <EnhanceButton el={image} />
-          {/* v0.26: instant local auto-adjust (brightness/contrast/saturation) */}
-          <AutoAdjustButton el={image} ids={ids} />
-          {/* v0.19 (Wave 4): local image power tools — any image, offline */}
-          <UpscaleButton el={image} />
-          <BrushEraserDialog el={image} />
-          <AltTextPopover el={image} />
+          {/* v0.4 Canva AI image tools — client-only bundle boundary */}
+          <ImageAITools el={image} ids={ids} />
           <Divider />
           <ImageFilterPopover el={image} ids={ids} />
           <ToolbarPopover trigger={(open) => (

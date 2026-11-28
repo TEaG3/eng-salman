@@ -154,7 +154,7 @@ async function marqueeSelectAll(page: Page) {
 
 async function openPosition(page: Page) {
   await page.getByRole('button', { name: 'Position', exact: true }).click()
-  await expect(page.getByText('Align to page')).toBeVisible()
+  await expect(page.getByText('محاذاة إلى الصفحة')).toBeVisible()
 }
 
 test.describe('Even distribute (v0.14 D3)', () => {
@@ -267,10 +267,10 @@ test.describe('Even distribute (v0.14 D3)', () => {
     await openPosition(page)
 
     // the align grid is there for any multi-selection…
-    await expect(page.getByText('Align to page')).toBeVisible()
+    await expect(page.getByText('محاذاة إلى الصفحة')).toBeVisible()
     // …but distribute needs ≥ 3 — nothing to space evenly with two
     await expect(page.getByRole('button', { name: 'Spacing H', exact: true })).toBeHidden()
     await expect(page.getByRole('button', { name: 'Spacing V', exact: true })).toBeHidden()
-    await expect(page.getByText('Distribute')).toBeHidden()
+    await expect(page.getByText('توزيع')).toBeHidden()
   })
 })

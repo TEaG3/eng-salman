@@ -23,7 +23,7 @@ const CSP_REPORT_ONLY = [
   // dev needs eval for HMR; wasm+blob workers are the background
   // remover; inline is Next's hydration scripts (nonce-based CSP is
   // the enforcement-time upgrade, tracked with P1)
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: blob: https://fonts.gstatic.com",
   // stock-photo providers may return remote URLs; data: covers AI

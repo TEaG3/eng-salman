@@ -38,7 +38,7 @@ import {
 afterEach(() => vi.unstubAllEnvs())
 
 beforeEach(() => {
-  vi.stubEnv('AI_CREDENTIALS_ENCRYPTION_KEY', '0123456789abcdef'.repeat(4))
+  vi.stubEnv('AI_CREDENTIALS_ENCRYPTION_KEY', Array.from({ length: 32 }, (_, i) => String(i % 10)).join(''))
   vi.clearAllMocks()
   findMany.mockResolvedValue([])
   // each test starts from a cold cache

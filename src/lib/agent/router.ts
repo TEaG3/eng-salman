@@ -87,16 +87,16 @@ export function heuristicMode(message: string): { mode: AgentMode; confidence: '
     const arElementRef = /العنوان|النص|الشعار|الصورة|الخلفية|الزر|العنصر|الأيقونة|الايقونة|اللون|الخط|المسافة|الهامش|الصفحة|التصميم|الكانفس|العناصر|الصندوق|المربع|الدائرة|السعر|الوصف|التسمية/.test(m)
     const arArtifact = /منشور|بوست|بوستر|ملصق|شعار|هوية بصرية|عرض تقديمي|شرائح|قصة|ستوري|غلاف|صورة مصغرة|بطاقة|دعوة|سيرة ذاتية|انفوغرافيك|انفوجرافيك|مطوية|بروشور|قائمة طعام|منيو|تقرير|حملة|اعلان|إعلان|ريلز|ملف تعريفي/.test(m)
     const arBuildVerb = /صمم|صمّم|أنشئ|انشئ|اعمل|اصنع|ولّد|ولد|ابتكر|جهّز|جهز|ابنِ|ابني|سوي|سوّي|اكتب|جهز لي/.test(m)
-    const arQuestion = /[؟?]\\s*$/.test(m) || /^(هل|ما|ماذا|كيف|لماذا|أي|اين|أين|متى)\\s/.test(m)
+    const arQuestion = /[؟?]\s*$/.test(m) || /^(هل|ما|ماذا|كيف|لماذا|أي|اين|أين|متى)\s/.test(m)
 
     if (arReview) return { mode: arImprove ? 'improve' : 'review', confidence: 'high' }
     if (arImprove) return { mode: 'improve', confidence: 'high' }
     if (arPlan && !/نفّذ|نفذ|طبّق|طبق|ابدأ التنفيذ/.test(m)) return { mode: 'plan', confidence: 'high' }
     if (arEditVerb.test(m) && arElementRef.test(m)) return { mode: 'edit', confidence: 'high' }
-    if (arArtifact && arBuildVerb && !arQuestion) return { mode: 'create', confidence: 'high' }
-    if (arEditVerb.test(m) && m.split(/\\s+/).length <= 25) return { mode: 'edit', confidence: 'high' }
+    if (arArtifact && arBuildVerb.test(m) && !arQuestion) return { mode: 'create', confidence: 'high' }
+    if (arEditVerb.test(m) && m.split(/\s+/).length <= 25) return { mode: 'edit', confidence: 'high' }
     if (/^(ما الخط|ما لون|ما حجم|كم عدد|اشرح|فسّر|فسر|ما نوع)/.test(m)) return { mode: 'explain', confidence: 'high' }
-    if (/^(مرحبا|مرحباً|اهلا|أهلا|السلام عليكم|شكرا|شكراً|تمام|حسنا|حسنًا|مع السلامة)\\s*$/.test(m)) {
+    if (/^(مرحبا|مرحباً|اهلا|أهلا|السلام عليكم|شكرا|شكراً|تمام|حسنا|حسنًا|مع السلامة)\s*$/.test(m)) {
       return { mode: 'discuss', confidence: 'high' }
     }
   }

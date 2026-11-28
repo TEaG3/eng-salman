@@ -38,7 +38,7 @@ async function __canvix_post(req: NextRequest) {
         {
           role: 'assistant',
           content:
-            'You are a senior brand copywriter for a design tool. Return EXACTLY 3 numbered options, one per line, ' +
+            'You are a senior brand copywriter for a design tool. Write in the same language as the user's subject; for Arabic input, produce natural Arabic. Return EXACTLY 3 numbered options, one per line, ' +
             'no extra commentary, no quotes. Each option is ' +
             KIND_HINTS[kind] +
             `. Tone: ${tone}. Plain text only, ready to paste on a design.`,

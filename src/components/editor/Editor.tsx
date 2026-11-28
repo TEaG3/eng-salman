@@ -103,6 +103,7 @@ export default function Editor() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const commentsOpen = useEditorStore((s) => s.commentsOpen)
+  const setCommentsOpen = useEditorStore((s) => s.setCommentsOpen)
   const animateOpen = useEditorStore((s) => s.animateOpen)
   const setAnimateOpen = useEditorStore((s) => s.setAnimateOpen)
 
@@ -533,37 +534,71 @@ export default function Editor() {
 
         {/* v0.5: comments panel — replaces the tool panel while open */}
         {commentsOpen ? (
-          <aside
-            className={
-              isMobile
-                ? 'fixed inset-x-0 bottom-14 top-14 z-40 bg-[#16181D] shadow-2xl flex flex-col'
-                : 'w-[340px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0'
-            }
-          >
-            <CommentsPanel />
-          </aside>
+          <>
+            {isMobile && (
+              <button
+                type="button"
+                aria-label="Close comments panel"
+                className="fixed inset-0 z-30 bg-black/45 md:hidden"
+                onClick={() => setCommentsOpen(false)}
+              />
+            )}
+            <aside
+              className={
+                isMobile
+                  ? 'fixed inset-x-0 bottom-14 z-40 max-h-[72vh] rounded-t-[24px] bg-[#16181D] shadow-2xl flex flex-col overflow-hidden border-t border-white/10 md:hidden'
+                  : 'w-[340px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0'
+              }
+            >
+              {isMobile && (
+                <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.07] shrink-0">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span aria-hidden="true" className="h-1.5 w-10 shrink-0 rounded-full bg-white/25" />
+                    <h2 className="font-bold text-sm text-white truncate">Comments</h2>
+                  </div>
+                  <Button variant="ghost" size="icon" className="min-h-11 min-w-11 rounded-full text-white hover:bg-white/10 hover:text-white" onClick={() => setCommentsOpen(false)} aria-label="Close comments panel">
+                    <X size={16} />
+                  </Button>
+                </div>
+              )}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain"><CommentsPanel /></div>
+            </aside>
+          </>
         ) : (
           <>
-        {/* panel — desktop: sidebar; mobile: overlay sheet */}
-        {hasPanel && (
-          <aside
-            className={
-              isMobile
-                ? 'fixed inset-x-0 bottom-14 top-14 z-40 bg-[#16181D] shadow-2xl flex flex-col'
-                : 'w-[320px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0'
-            }
-          >
-            {isMobile && (
-              <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.07] shrink-0">
-                <h2 className="font-bold text-sm text-white">{PANEL_TITLES[panel]}</h2>
-                <Button variant="ghost" size="icon" className="rounded-full text-white hover:bg-white/10 hover:text-white" onClick={() => setPanel(null)} aria-label="Close panel">
-                  <X size={16} />
-                </Button>
-              </div>
+            {/* panel — desktop: sidebar; mobile: bottom sheet above the mobile rail */}
+            {hasPanel && (
+              <>
+                {isMobile && (
+                  <button
+                    type="button"
+                    aria-label="Close panel"
+                    className="fixed inset-0 z-30 bg-black/45 md:hidden"
+                    onClick={() => setPanel(null)}
+                  />
+                )}
+                <aside
+                  className={
+                    isMobile
+                      ? 'fixed inset-x-0 bottom-14 z-40 max-h-[72vh] rounded-t-[24px] bg-[#16181D] shadow-2xl flex flex-col overflow-hidden border-t border-white/10 md:hidden'
+                      : 'w-[320px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0'
+                  }
+                >
+                  {isMobile && (
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.07] shrink-0">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span aria-hidden="true" className="h-1.5 w-10 shrink-0 rounded-full bg-white/25" />
+                        <h2 className="font-bold text-sm text-white truncate">{PANEL_TITLES[panel]}</h2>
+                      </div>
+                      <Button variant="ghost" size="icon" className="min-h-11 min-w-11 rounded-full text-white hover:bg-white/10 hover:text-white" onClick={() => setPanel(null)} aria-label="Close panel">
+                        <X size={16} />
+                      </Button>
+                    </div>
+                  )}
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">{renderPanel()}</div>
+                </aside>
+              </>
             )}
-            <div className="flex-1 min-h-0">{renderPanel()}</div>
-          </aside>
-        )}
           </>
         )}
 

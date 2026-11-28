@@ -1,0 +1,44 @@
+name: MIDAD D1 Preview
+
+on:
+  push:
+    branches: [midad-d1-migration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEXT_TELEMETRY_DISABLED: "1"
+      CANVIX_TEMPLATE_SYNC: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npx wrangler deploy --config wrangler.midad-preview.jsonc
+      - name: Verify preview health
+        run: |
+          for i in $(seq 1 30); do
+            BODY=$(curl -fsS https://midad-d1-preview.${{ secrets.CLOUDFLARE_WORKERS_SUBDOMAIN }}.workers.dev/api/health 2>/dev/null) && break
+            sleep 2
+          done
+          echo "health: $BODY"
+          BODY="$BODY" python3 - <<'PY'
+          import json, os
+          body=json.loads(os.environ["BODY"])
+          assert body.get("ok") is True, body
+          assert body.get("database",{}).get("name") == "midad-db", body
+          assert body.get("templates",0) >= 300, body
+          print("MIDAD D1 preview health: PASS")
+          PY

@@ -675,7 +675,7 @@ export function AssistantApp({ onClose }: AppPanelProps) {
         <button
           type="button"
           onClick={() => setReportOpen((open) => !open)}
-          className="ml-auto flex h-7 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2 text-[10.5px] font-semibold text-white/75 hover:bg-white/10"
+          className="mr-1 flex h-7 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2 text-[10.5px] font-semibold text-white/75 hover:bg-white/10"
           aria-expanded={reportOpen}
         >
           <FileText size={12} /> تقرير بحثي

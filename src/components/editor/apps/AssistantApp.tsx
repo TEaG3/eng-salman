@@ -845,7 +845,7 @@ export function AssistantApp({ onClose }: AppPanelProps) {
         {pendingConfirm && (
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5" data-testid="agent-confirm">
             <div className="flex items-center gap-1.5 text-[12px] font-bold text-amber-200 mb-1">
-              <ShieldAlert size={13} /> Approve {pendingConfirm.tool.replace(/_/g, ' ')}?
+              <ShieldAlert size={13} /> هل توافق على {pendingConfirm.tool.replace(/_/g, ' ')}؟
             </div>
             <ul className="mb-2 space-y-0.5">
               {pendingConfirm.actions.map((a, i) => (

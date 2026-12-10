@@ -35,11 +35,17 @@ export interface MidadTemplateSummary {
 }
 
 export function searchMidadTemplates(queryText: string, limit = 8): MidadTemplateSummary[] {
-  const query = queryText.trim().toLocaleLowerCase()
+  const query = queryText.trim().toLocaleLowerCase().replace(/[\\u064B-\\u065F\\u0670]/g, '').replace(/[أإآ]/g, 'ا')
   const safeLimit = Math.max(1, Math.min(12, Math.round(limit)))
+  const aliases = new Set([query])
+  if (/(منشور|انستغرام|انستا|قصة|ستوري|ريلز|سوشيال)/.test(query)) aliases.add('social')
+  if (/(عرض تقديمي|شرائح|بوربوينت|تقديمي)/.test(query)) aliases.add('presentation')
+  if (/(شعار|هوية بصرية)/.test(query)) aliases.add('logo')
+  if (/(ملصق|بوستر|طباعة)/.test(query)) aliases.add('print')
+  if (/(صورة مصغرة|يوتيوب|ثمنيل)/.test(query)) aliases.add('thumbnail')
   const matches = TEMPLATES.filter((template) => {
     const haystack = `${template.name} ${template.category} ${template.slug}`.toLocaleLowerCase()
-    return !query || haystack.includes(query)
+    return !query || [...aliases].some((term) => term && haystack.includes(term))
   })
   return matches.slice(0, safeLimit).map((template) => ({
     id: template.slug,

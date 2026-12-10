@@ -20,6 +20,7 @@ import {
 } from '@/lib/types'
 import { checkCloneSafe } from '@/lib/plugins/data-caps'
 import { useEditorStore } from '@/store/editor-store'
+import { getMidadTemplate } from '@/lib/midad-agent'
 
 /** Who is calling applyDesignAction. Present ONLY when a plugin's
  *  broker drives an action — the plugin identity is stamped from the
@@ -94,6 +95,14 @@ export async function applyDesignAction(action: DesignAction, caller?: ActionCal
   const { width, height } = store
 
   switch (action.type) {
+    case 'applyTemplate': {
+      const templateSlug = String(action.templateSlug ?? '')
+      const template = getMidadTemplate(templateSlug)
+      if (!template) return 'Template not found — search the MIDAD catalogue and retry.'
+      store.applyTemplate(template)
+      return `Applied MIDAD template: ${template.name} — editable pages loaded`
+    }
+
     case 'addText': {
       const text = String(action.text ?? '').slice(0, 400).trim()
       if (!text) return 'Nothing to add'

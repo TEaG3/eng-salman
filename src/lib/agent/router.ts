@@ -56,6 +56,41 @@ export function heuristicMode(message: string): { mode: AgentMode; confidence: '
   const m = message.trim()
   if (!m) return { mode: 'discuss', confidence: 'low' }
   const lower = m.toLowerCase()
+  // Arabic-first intent routing: keep Arabic requests deterministic instead of
+  // sending them through the English-only heuristic/model classifier.
+  const arabic = m
+  if (/^(السلام عليكم|وعليكم السلام|مرحبا|مرحباً|اهلا|أهلاً|هلا|صباح الخير|مساء الخير|شكرا|شكراً|تمام|حسنا|حسنًا)[!.؟\s]*$/u.test(arabic)) {
+    return { mode: 'discuss', confidence: 'high' }
+  }
+  if (/(ما الخطأ|ما المشكلة|ما الذي ينقص|قيّم التصميم|قيم التصميم|راجع التصميم|افحص التصميم|انتقد التصميم|ما رأيك في التصميم|كيف يبدو التصميم)/u.test(arabic)) {
+    return { mode: /(وأصلح|وحسّن|وحسن|وعدّل|وعدل)/u.test(arabic) ? 'improve' : 'review', confidence: 'high' }
+  }
+  if (/(ابحث|اعرض|اقترح|جد لي|ابحث لي)/u.test(arabic) && /(قالب|قوالب|نموذج|نماذج)/u.test(arabic)) {
+    return { mode: 'plan', confidence: 'high' }
+  }
+  if (/(خطط|ضع خطة|اقترح خطة|مخطط التصميم|خطة تصميم)/u.test(arabic)) {
+    return { mode: 'plan', confidence: 'high' }
+  }
+  if (/(اشرح|فسّر|فسر|ما هو|ما هي|كيف يعمل|كيف تعمل|كيف أستخدم|كيف استخدم)/u.test(arabic)) {
+    const aboutProduct = /(مِداد|مداد|المنصة|المحرر|المستودع|الاستضافة|التشغيل|الذكاء الاصطناعي)/u.test(arabic)
+    return { mode: aboutProduct ? 'discuss' : 'explain', confidence: 'high' }
+  }
+  if (/(مِداد|مداد|المنصة|المحرر|المستودع|الاستضافة|التشغيل|الذكاء الاصطناعي)/u.test(arabic) &&
+      /(كيف|لماذا|ما سبب|هل يمكن|هل يدعم|ما هي|ما هو|اشرح|مشكلة|خطأ|عطل)/u.test(arabic)) {
+    return { mode: 'discuss', confidence: 'high' }
+  }
+  if (/(أريد|اريد|أحتاج|احتاج|صمم|صمّم|أنشئ|انشئ|اصنع|ابنِ|ابني|جهّز|جهز|اعمل|سوّي|سوي)/u.test(arabic) &&
+      /(منشور|قصة|ستوري|عرض تقديمي|عرض|ملصق|شعار|صورة مصغرة|صورة مصغّرة|غلاف|بطاقة|دعوة|انفوجرافيك|تصميم)/u.test(arabic)) {
+    return { mode: 'create', confidence: 'high' }
+  }
+  if (/(حسّن|حسن|طوّر|طور|اجعل التصميم|رتّب التصميم|رتب التصميم|وازن التصميم)/u.test(arabic)) {
+    return { mode: 'improve', confidence: 'high' }
+  }
+  if (/(غيّر|غير|بدّل|بدل|احذف|انقل|كبّر|كبر|صغّر|صغر|عدّل|عدل|أضف|اضف)/u.test(arabic) &&
+      /(العنوان|النص|اللون|الخط|الصورة|العنصر|الخلفية|الشعار|الزر|الطبقة)/u.test(arabic)) {
+    return { mode: 'edit', confidence: 'high' }
+  }
+
 
   // v0.29.4 (user report: "ask him anything and it starts building"):
   // greetings and chitchat must NEVER fall through to the model

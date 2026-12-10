@@ -32,6 +32,7 @@ import { extractBrief, validateBrief, briefPromptSection, FORMAT_PRESETS, type D
 import { serializeDesignContext, contextValidIds, type AgentDesignCtx } from './context'
 import type { VisionCritiqueResult } from './vision'
 import type { AgentMode } from './protocol'
+import { TEMPLATES } from '../templates'
 
 // ── fixtures ─────────────────────────────────────────────────
 
@@ -125,11 +126,26 @@ describe('harness · tool matrix', () => {
       'duplicate_elements', 'group_elements', 'ungroup_elements', 'reorder_layers',
       'animate_elements', 'set_page_transition', 'delete_page', 'set_brand_kit', 'resize_design',
       'mask_image', 'adjust_image', 'measure_text', 'set_text_spans', 'export_design',
-      'add_stock_video', 'validate_brief', 'plan_layout', 'list_fonts',
+      'add_stock_video', 'validate_brief', 'plan_layout', 'list_fonts', 'search_templates', 'apply_template',
     ]
     for (const t of AGENT_TOOLS) expect(covered, `add harness cases for new tool "${t.name}"`).toContain(t.name)
     expect(covered).toHaveLength(AGENT_TOOLS.length)
-    expect(AGENT_TOOLS.length).toBeGreaterThanOrEqual(46)
+    expect(AGENT_TOOLS.length).toBeGreaterThanOrEqual(48)
+  })
+
+  it('search_templates returns live catalogue matches and rejects empty queries', () => {
+    const result = call('search_templates', { query: 'منشور إنستغرام', limit: 5 })
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.observation).toContain('MIDAD template results')
+    expect(call('search_templates', { query: '   ' }).ok).toBe(false)
+  })
+  it('apply_template uses exact catalogue slugs and is approval-gated', () => {
+    expect(tool('apply_template').risk).toBe('destructive')
+    const templateId = TEMPLATES[0].slug
+    const result = call('apply_template', { templateId })
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.actions[0]).toMatchObject({ type: 'applyTemplate', templateSlug: templateId })
+    expect(call('apply_template', { templateId: 'not-a-template' }).ok).toBe(false)
   })
 
   // ── v0.27 tools (regression) ─────────────────────────────
@@ -279,11 +295,11 @@ describe('harness · tool matrix', () => {
   })
   it('exactly three tools are destructive', () => {
     const destructive = AGENT_TOOLS.filter((t) => t.risk === 'destructive').map((t) => t.name)
-    expect(destructive.sort()).toEqual(['clear_page', 'delete_elements', 'delete_page'])
+    expect(destructive.sort()).toEqual(['apply_template', 'clear_page', 'delete_elements', 'delete_page'])
   })
   it('read tools are exactly the state/measure/validate/plan set', () => {
     const reads = AGENT_TOOLS.filter((t) => t.risk === 'read').map((t) => t.name)
-    expect(reads.sort()).toEqual(['get_page_state', 'goto_page', 'list_fonts', 'measure_text', 'plan_layout', 'validate_brief'])
+    expect(reads.sort()).toEqual(['get_page_state', 'goto_page', 'list_fonts', 'measure_text', 'plan_layout', 'search_templates', 'validate_brief'])
   })
 
   it('CASE G: quality audit — one self-critique fix round before done is accepted', async () => {

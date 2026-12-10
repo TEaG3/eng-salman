@@ -15,6 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { FONTS } from '@/lib/fonts/catalog'
+import { searchMidadTemplates, getMidadTemplate } from '@/lib/midad-agent'
 import type { ToolRisk } from './protocol'
 import { repairPlanBands } from './plan-repair'
 
@@ -162,6 +163,42 @@ export const AGENT_TOOLS: AgentTool[] = [
         observation: families.length
           ? `${head} ${slice.join(', ')}.`
           : `No font family matches "${query}". Try the system prompt's sample, or query a shorter substring.`,
+      }
+    },
+  },
+  {
+    name: 'search_templates',
+    description: 'Search the real MIDAD library of 366 free templates. Use Arabic or English keywords; returns exact template slug, name, category and dimensions. Search before recommending a template.',
+    risk: 'read',
+    argsSpec: '{query: string, limit?: 1-12}',
+    sanitize: (args) => {
+      const query = str(args, 'query', 120).trim()
+      if (!query) return { ok: false, error: 'Provide a non-empty template search query.' }
+      const requested = num(args, 'limit')
+      const limit = requested === null ? 8 : Math.max(1, Math.min(12, Math.round(requested)))
+      const matches = searchMidadTemplates(query, limit)
+      return {
+        ok: true,
+        actions: [],
+        observation: matches.length
+          ? `MIDAD template results (${matches.length}): ${matches.map((t) => `${t.name} [${t.id}] — ${t.category}, ${t.width}×${t.height}px`).join(' | ')}. Present these exact results; do not invent thumbnails or IDs.`
+          : `No MIDAD templates match "${query}". Offer a custom editable design instead, or try a broader keyword.`,
+      }
+    },
+  },
+  {
+    name: 'apply_template',
+    description: 'Apply one exact template slug returned by search_templates. This replaces the current design pages, so it is destructive and requires user approval.',
+    risk: 'destructive',
+    argsSpec: '{templateId: exact slug returned by search_templates}',
+    sanitize: (args) => {
+      const templateId = str(args, 'templateId', 120).trim()
+      const template = getMidadTemplate(templateId)
+      if (!template) return { ok: false, error: 'Unknown templateId. Call search_templates and use one exact returned id.' }
+      return {
+        ok: true,
+        actions: [{ type: 'applyTemplate', templateSlug: template.slug }],
+        observation: `Template "${template.name}" is ready to apply; waiting for the user's approval.`,
       }
     },
   },

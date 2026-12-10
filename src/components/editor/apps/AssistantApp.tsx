@@ -20,7 +20,7 @@
 //    panel captures the canvas (the export pipeline's captureStage)
 //    and asks the vision slot for grounded findings; when no vision
 //    model is configured it says so plainly (never pretends)
-//  · Stop mid-run (completed work kept) + "Undo agent work"
+//  · Stop mid-run (completed work kept) + "التراجع عن عمل الوكيل"
 // ─────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -66,15 +66,16 @@ interface Turn {
 }
 
 const SUGGESTIONS = [
-  'Design a bold Instagram post for a coffee launch',
-  'Make this design more professional',
-  'What is wrong with this design?',
-  'Add a CTA button',
-  'Build a 3-slide pitch deck for a startup idea',
-  'Explain what fonts this design uses',
+  'صمّم منشور إنستغرام لإطلاق مقهى جديد',
+  'اجعل هذا التصميم أكثر احترافية',
+  'راجع التصميم وحدد الأخطاء',
+  'أضف زر دعوة لاتخاذ إجراء',
+  'أنشئ عرضاً تقديمياً من 3 شرائح لفكرة مشروع',
+  'ما الخطوط المستخدمة في هذا التصميم؟',
 ]
 
 const READ_ONLY_MODES: AgentMode[] = ['review', 'explain', 'plan', 'discuss']
+const MODE_LABELS: Record<AgentMode, string> = { create: 'إنشاء', edit: 'تعديل', review: 'مراجعة', improve: 'تحسين', explain: 'شرح', plan: 'تخطيط', discuss: 'محادثة' }
 
 /** Flatten elements (groups included). */
 function flatElements(els: AnyElement[], out: AnyElement[] = []): AnyElement[] {
@@ -638,11 +639,11 @@ export function AssistantApp({ onClose }: AppPanelProps) {
 
   return (
     <div className="flex flex-col h-full">
-      <AppHeader icon={Sparkles} title="Canvix agent" onClose={onClose} />
+      <AppHeader icon={Sparkles} title="وكيل مِداد الذكي" onClose={onClose} />
 
       {aiLoaded && !aiConfigured && (
         <div data-testid="agent-no-provider" className="mx-3 mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[12px] text-amber-200">
-          No AI provider configured yet — add a key in Admin → AI &amp; models (or your profile) to use the agent.
+          لم يتم إعداد مزوّد ذكاء اصطناعي بعد. أضف المزوّد من إعدادات الذكاء الاصطناعي في ملفك الشخصي أو من لوحة إدارة المنصة.
         </div>
       )}
 
@@ -655,9 +656,9 @@ export function AssistantApp({ onClose }: AppPanelProps) {
             <div className="mx-auto mb-3 w-11 h-11 rounded-2xl bg-[#7630D7]/15 flex items-center justify-center">
               <Bot size={20} className="text-[#a78bfa]" />
             </div>
-            <p className="text-[13px] font-bold text-white/90">مساعد التصميم</p>
+            <p className="text-[13px] font-bold text-white/90">وكيل مِداد الذكي</p>
             <p className="text-[11px] text-white/40 mt-1 max-w-[240px] mx-auto">
-              Describe what to build or change. The agent plans, edits real elements, validates against your brief, and can critique the result visually.
+              اكتب ما تريد تصميمه أو تعديله. يبحث الوكيل في قوالب مِداد، ثم ينشئ عناصر قابلة للتحرير ويفحص النتيجة.
             </p>
             <div className="flex flex-wrap gap-1.5 justify-center mt-4">
               {SUGGESTIONS.map((s) => (
@@ -687,14 +688,14 @@ export function AssistantApp({ onClose }: AppPanelProps) {
               <div className="min-w-0 flex-1 space-y-2">
                 {turn.mode && (
                   <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-white/40">
-                    <Scissors size={10} /> {turn.mode} mode
-                    {READ_ONLY_MODES.includes(turn.mode) && <span className="text-[#02C0CC]">· read-only</span>}
+                    <Scissors size={10} /> {MODE_LABELS[turn.mode] ?? turn.mode}
+                    {READ_ONLY_MODES.includes(turn.mode) && <span className="text-[#02C0CC]">· للقراءة فقط</span>}
                   </div>
                 )}
                 {turn.steps && turn.steps.length > 0 && (
                   <details className="rounded-xl border border-white/8 bg-white/[0.03] overflow-hidden">
                     <summary className="px-3 py-2 text-[11px] font-semibold text-white/60 cursor-pointer flex items-center gap-1.5">
-                      <ListChecks size={12} /> {turn.steps.length} steps · {turn.appliedActions ?? 0} actions
+                      <ListChecks size={12} /> {turn.steps.length} خطوات · {turn.appliedActions ?? 0} إجراء
                     </summary>
                     <ol className="px-3 pb-2 space-y-1.5">
                       {turn.steps.map((s, j) => (
@@ -795,7 +796,7 @@ export function AssistantApp({ onClose }: AppPanelProps) {
             <div className="min-w-0 flex-1 space-y-2">
               {liveMode && (
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-white/40">
-                  <span>{liveMode} mode</span>
+                  <span>{MODE_LABELS[liveMode] ?? liveMode}</span>
                   {liveSkills.map((s) => (
                     <span key={s} className="px-1.5 rounded bg-[#02C0CC]/10 text-[#02C0CC] normal-case">{s}</span>
                   ))}
@@ -826,14 +827,14 @@ export function AssistantApp({ onClose }: AppPanelProps) {
               ))}
               <div className="flex items-center gap-2 text-[11px] text-white/40">
                 <Loader2 size={12} className="animate-spin" />
-                {pendingConfirm ? 'Waiting for your approval…' : 'Working…'}
+                {pendingConfirm ? 'بانتظار موافقتك…' : 'جارٍ التنفيذ…'}
                 {liveUsage && (
                   <span className="text-white/30">
                     · {liveUsage.toolCalls} tools · {Math.round(liveUsage.elapsedMs / 1000)}s
                   </span>
                 )}
                 <button onClick={stop} className="ml-auto flex items-center gap-1 px-2 h-6 rounded-full bg-red-500/15 text-red-300 text-[10.5px] font-semibold hover:bg-red-500/25 transition-colors">
-                  <Square size={9} /> Stop
+                  <Square size={9} /> إيقاف
                 </button>
               </div>
             </div>
@@ -853,10 +854,10 @@ export function AssistantApp({ onClose }: AppPanelProps) {
             </ul>
             <div className="flex gap-2">
               <button onClick={() => resolveConfirm(true)} className="px-3 h-7 rounded-lg bg-amber-500 text-black text-[11.5px] font-bold hover:bg-amber-400 transition-colors">
-                Approve once
+                موافقة لمرة واحدة
               </button>
               <button onClick={() => resolveConfirm(false)} className="px-3 h-7 rounded-lg bg-white/10 text-white/80 text-[11.5px] font-semibold hover:bg-white/15 transition-colors">
-                Decline
+                رفض
               </button>
             </div>
           </div>
@@ -876,7 +877,7 @@ export function AssistantApp({ onClose }: AppPanelProps) {
               }
             }}
             rows={1}
-            placeholder="Describe what to design or change — the agent figures out the rest…"
+            placeholder="اكتب ما تريد تصميمه أو تغييره، وسيتولى وكيل مِداد الباقي…"
             className="flex-1 resize-none max-h-28 rounded-xl bg-white/[0.05] border border-white/10 px-3 py-2 text-[12.5px] text-white placeholder:text-white/30 outline-none focus:border-[#7630D7]"
             data-testid="agent-input"
           />
@@ -884,7 +885,7 @@ export function AssistantApp({ onClose }: AppPanelProps) {
             onClick={() => send(input)}
             disabled={busy || !input.trim()}
             className="w-9 h-9 shrink-0 rounded-xl bg-[#7630D7] flex items-center justify-center text-white disabled:opacity-30 transition-opacity"
-            aria-label="Send"
+            aria-label="إرسال"
             data-testid="agent-send"
           >
             <Send size={15} />

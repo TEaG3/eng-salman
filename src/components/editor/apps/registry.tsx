@@ -44,7 +44,7 @@ export const CANVIX_APPS: CanvixApp[] = [
   // itself and runs the whole pipeline autonomously — map the
   // canvas (occupancy), plan the geometry into the free space,
   // build, check and fix overlap, verify against the brief, stop.
-  { id: 'ai', name: 'Canvix AI', desc: 'One agent — describe what you want; it maps, plans, builds, checks and verifies by itself', icon: Bot, color: '#7630D7', content: AssistantApp },
+  { id: 'ai', name: 'وكيل مِداد الذكي', desc: 'وكيل واحد يبحث في القوالب ويخطط وينشئ التصاميم ويعدّلها ويتحقق منها', icon: Bot, color: '#7630D7', content: AssistantApp },
   { id: 'charts', name: 'Charts', desc: 'Bar, line & donut charts as editable shapes', icon: BarChart3, color: '#7630D7', content: ChartsApp },
   { id: 'qr', name: 'QR generator', desc: 'Turn any link or text into a QR code', icon: QrCode, color: '#3B82F6', content: QRApp },
   { id: 'icons', name: 'Icons', desc: '562 offline icons + the Iconify universe online', icon: Shapes, color: '#02C0CC', content: IconsApp },
@@ -61,7 +61,7 @@ export function AppHeader({ icon: Icon, title, onClose, children }: { icon: Luci
       <Icon size={15} className="text-[#02C0CC] shrink-0" />
       <span className="text-[13px] font-bold text-white">{title}</span>
       <button className="ml-auto text-[11px] text-white/50 hover:text-white" onClick={onClose}>
-        Back to apps
+        العودة إلى التطبيقات
       </button>
       {children}
     </div>

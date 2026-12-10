@@ -59,7 +59,7 @@ export function heuristicMode(message: string): { mode: AgentMode; confidence: '
   // Arabic-first intent routing: keep Arabic requests deterministic instead of
   // sending them through the English-only heuristic/model classifier.
   const arabic = m
-  if (/^(السلام عليكم|وعليكم السلام|مرحبا|مرحباً|اهلا|أهلاً|هلا|صباح الخير|مساء الخير|شكرا|شكراً|تمام|حسنا|حسنًا)[!.؟\\s]*$/u.test(arabic)) {
+  if (/^(السلام عليكم|وعليكم السلام|مرحبا|مرحباً|اهلا|أهلاً|هلا|صباح الخير|مساء الخير|شكرا|شكراً|تمام|حسنا|حسنًا)[!.؟\s]*$/u.test(arabic)) {
     return { mode: 'discuss', confidence: 'high' }
   }
   if (/(ما الخطأ|ما المشكلة|ما الذي ينقص|قيّم التصميم|قيم التصميم|راجع التصميم|افحص التصميم|انتقد التصميم|ما رأيك في التصميم|كيف يبدو التصميم)/u.test(arabic)) {

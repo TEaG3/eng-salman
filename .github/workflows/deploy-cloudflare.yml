@@ -21,23 +21,35 @@ jobs:
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the exact commit that passed CI
+      - name: Check out production and fetch the exact tested commit
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: production
           fetch-depth: 0
 
-      - name: Promote only if this is still the current main commit
+      - name: Promote without rewinding production
         shell: bash
         env:
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          CURRENT_MAIN=$(git ls-remote origin refs/heads/main | cut -f1)
+          git fetch origin main production
+          CURRENT_MAIN=$(git rev-parse origin/main)
           if [[ "$CURRENT_MAIN" != "$TESTED_SHA" ]]; then
             echo "A newer main commit exists; waiting for its CI result instead."
             exit 0
           fi
-          git push origin "$TESTED_SHA:refs/heads/production"
+
+          # The tested commit may already be a parent of production (for
+          # example, when production was updated through a reviewed merge).
+          # Never push that ancestor directly: it would rewind/reject the ref.
+          if git merge-base --is-ancestor "$TESTED_SHA" origin/production; then
+            echo "Production already contains the CI-tested commit."
+            exit 0
+          fi
+
+          git checkout -B production origin/production
+          git merge --no-edit --no-ff "$TESTED_SHA"
+          git push origin HEAD:refs/heads/production
 
       - name: Report promoted release
         if: success()
@@ -47,6 +59,6 @@ jobs:
           {
             echo "## مِداد | MIDAD"
             echo
-            echo "Promoted CI-verified commit: `$TESTED_SHA`"
-            echo "Cloudflare Workers Builds will deploy the production branch."
+            echo "CI-verified commit: `$TESTED_SHA`"
+            echo "Production branch is ready for Cloudflare Workers Builds."
           } >> "$GITHUB_STEP_SUMMARY"

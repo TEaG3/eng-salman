@@ -20,6 +20,7 @@ import { getClientForSlotForUser } from '@/lib/ai/provider'
 import { getSessionUser } from '@/lib/auth/session'
 import { getDesignProvenance } from '@/lib/design-provenance'
 import { db } from '@/lib/db'
+import { MIDAD_KNOWLEDGE_CONTEXT } from '@/lib/midad-agent'
 
 export const runtime = 'nodejs'
 // Vercel Hobby caps serverless function duration at 300 seconds.
@@ -327,7 +328,7 @@ async function __canvix_post(req: NextRequest) {
               {
                 role: 'system',
                 content:
-                  'You are the Canvix assistant in a product/engineering discussion. Answer concisely (max 200 words), plain text, practical. Do not output JSON. Do not modify anything.',
+                  `You are the official MIDAD (مِداد) assistant by TEa.G3. Answer in the user's language, Arabic by default for Arabic messages. Be concise, practical and accurate. Do not output JSON. Do not modify the canvas.\n\n${MIDAD_KNOWLEDGE_CONTEXT}`,
               },
               ...history,
               { role: 'user', content: message },
@@ -342,7 +343,7 @@ async function __canvix_post(req: NextRequest) {
               {
                 role: 'system',
                 content:
-                  'You are the Canvix design assistant. Answer the question about the CURRENT design below concisely (max 150 words), plain text. Ground every claim in the state shown — never invent elements. Do not output JSON.\n\nCURRENT DESIGN:\n' +
+                  `${MIDAD_KNOWLEDGE_CONTEXT}\n\nYou are the MIDAD design assistant. Answer in the user's language (Arabic when the user writes Arabic). Answer about the CURRENT design below concisely (max 150 words). Ground every claim in the state shown — never invent elements. Do not output JSON.\n\nCURRENT DESIGN:\n` +
                   serializeDesignContext(design),
               },
               ...history,

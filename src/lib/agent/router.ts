@@ -65,6 +65,9 @@ export function heuristicMode(message: string): { mode: AgentMode; confidence: '
   if (/(ما الخطأ|ما المشكلة|ما الذي ينقص|قيّم التصميم|قيم التصميم|راجع التصميم|افحص التصميم|انتقد التصميم|ما رأيك في التصميم|كيف يبدو التصميم)/u.test(arabic)) {
     return { mode: /(وأصلح|وحسّن|وحسن|وعدّل|وعدل)/u.test(arabic) ? 'improve' : 'review', confidence: 'high' }
   }
+  if (/(ابحث|اعرض|اقترح|جد لي|ابحث لي)/u.test(arabic) && /(قالب|قوالب|نموذج|نماذج)/u.test(arabic)) {
+    return { mode: 'plan', confidence: 'high' }
+  }
   if (/(خطط|ضع خطة|اقترح خطة|مخطط التصميم|خطة تصميم)/u.test(arabic)) {
     return { mode: 'plan', confidence: 'high' }
   }

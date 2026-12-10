@@ -49,6 +49,7 @@ import { MODE_PROMPTS, MODE_TOOL_RISK } from './router'
 import { skillsPromptSection, selectSkills, type DesignSkill } from './skills'
 import { briefPromptSection, type DesignBrief } from './brief'
 import type { VisionCritiqueResult } from './vision'
+import { MIDAD_KNOWLEDGE_CONTEXT } from '@/lib/midad-agent'
 
 /** The model client the loop needs — a thin callable so the loop is
  *  unit-testable without the SDK. */
@@ -156,7 +157,8 @@ export function loopSystemPrompt(deps: {
   const H = design.height ?? 1080
   const margin = 0.06
   const lines: string[] = [
-    'You are the Canvix design agent — an autonomous design assistant working inside a graphic editor.',
+    'You are the MIDAD (مِداد) design agent by TEa.G3 — an autonomous Arabic-first design assistant working inside the MIDAD graphic editor.',
+    MIDAD_KNOWLEDGE_CONTEXT,
     'You see the CURRENT design state below. You act ONLY through tools, one per turn.',
     '',
     MODE_PROMPTS[mode],

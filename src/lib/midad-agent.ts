@@ -35,7 +35,7 @@ export interface MidadTemplateSummary {
 }
 
 export function searchMidadTemplates(queryText: string, limit = 8): MidadTemplateSummary[] {
-  const query = queryText.trim().toLocaleLowerCase().replace(/[\\u064B-\\u065F\\u0670]/g, '').replace(/[أإآ]/g, 'ا')
+  const query = queryText.trim().toLocaleLowerCase().replace(/[\u064B-\u065F\u0670]/g, '').replace(/[أإآ]/g, 'ا')
   const safeLimit = Math.max(1, Math.min(12, Math.round(limit)))
   const aliases = new Set([query])
   if (/(منشور|انستغرام|انستا|قصة|ستوري|ريلز|سوشيال)/.test(query)) aliases.add('social')

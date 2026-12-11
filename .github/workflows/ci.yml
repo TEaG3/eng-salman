@@ -70,6 +70,44 @@ jobs:
       - name: Production build
         run: npm run build
 
+  # ── Scope gate: documentation-only pull requests ─────────────────────
+  # Keep lint/unit and Docker smoke checks for docs-only PRs, but avoid a
+  # full browser runner when only documentation and this workflow change.
+  # Any application, test, dependency, asset or build change still runs E2E.
+  docs-scope:
+    name: docs-scope
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: scope
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch origin "$BASE_REF"
+          changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+          echo "Changed paths:"
+          printf '%s\n' "$changed"
+          if [[ -z "$changed" ]]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if printf '%s\n' "$changed" | grep -Evq '^(README\.md|NOTICE|docs/|\.github/workflows/ci\.yml$)'; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "Non-documentation files changed; browser tests remain required."
+          else
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "Documentation-only change; lint/unit and Docker checks remain required."
+          fi
+
   # ── Browser suite: merges to main + manual dispatch ───────────────
   e2e:
     name: e2e
@@ -183,8 +221,8 @@ jobs:
   # page sizing, guides, and editor depth before merge.
   canvas-e2e:
     name: canvas-e2e
-    needs: lint-unit
-    if: github.event_name == 'pull_request'
+    needs: [lint-unit, docs-scope]
+    if: github.event_name == 'pull_request' && needs.docs-scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
@@ -261,6 +299,8 @@ jobs:
   # everything inside the image. Runs on ubuntu-latest's own Docker.
   docker:
     name: docker
+    needs: [docs-scope]
+    if: always() && (github.event_name != 'pull_request' || needs.docs-scope.outputs.docs_only != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

@@ -1,0 +1,39 @@
+# NOTICE — MIDAD / TEa.G3
+
+## Project identity
+
+MIDAD (مِداد), its project name, TEa.G3 branding, Arabic-first product identity,
+and project-specific original materials independently created by TEa.G3 are
+attributed to **TEa.G3**.
+
+Copyright (c) 2026 TEa.G3 — MIDAD branding and independently authored
+MIDAD-specific additions.
+
+## Upstream software and third-party materials
+
+This repository is a fork of **Canvix** by **Ashiq Hussain Mir**
+([mir-ashiq/canvix](https://github.com/mir-ashiq/canvix)).
+
+The upstream software is distributed under the MIT License. The original
+upstream copyright and license notice in [LICENSE](LICENSE) is retained and
+must accompany copies or substantial portions of that upstream software, as
+required by the license.
+
+This notice does not claim ownership of upstream code, pre-existing upstream
+assets, or third-party materials. Their original copyright notices and license
+terms continue to apply. Third-party dependencies retain their respective
+licenses.
+
+## التوضيح بالعربية
+
+اسم **مِداد (MIDAD)** وهوية **TEa.G3** والعلامة التجارية والمواد الأصلية
+الخاصة بالمشروع التي أنشأها TEa.G3 تُنسب إلى **TEa.G3**.
+
+هذا المستودع نسخة متفرعة من مشروع **Canvix** للمؤلف **Ashiq Hussain Mir**.
+تبقى حقوق الشيفرة الأصلية وإشعار ترخيص MIT الوارد في ملف [LICENSE](LICENSE)
+محفوظة، ولا يغيّر هذا الملف ملكية الشيفرة السابقة أو أصول الجهات الأخرى.
+وتبقى تراخيص المكونات الخارجية وإشعاراتها سارية.
+
+لا يُعد هذا الإشعار تنازلاً عن حقوق أي مؤلف آخر أو ادعاءً بملكية أعماله.
+
+A commit-linked inventory of TEa.G3's independently authored, project-specific changes is maintained in [docs/TEAG3-ORIGINAL-WORKS.md](docs/TEAG3-ORIGINAL-WORKS.md).

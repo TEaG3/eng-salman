@@ -31,6 +31,7 @@ public release is account-free: no sign-up, no login and no account requirement.
 Anonymous designs are associated with the creating browser and can be shared by link.
 No watermarks, no paywalls. MIDAD is the public-facing product name, maintained by
 TEa.G3; the original MIT license and upstream notices remain unchanged.
+Attribution and ownership boundaries are documented in [NOTICE](NOTICE). TEa.G3's commit-linked original contributions are listed in [docs/TEAG3-ORIGINAL-WORKS.md](docs/TEAG3-ORIGINAL-WORKS.md).
 
 ## نشر مِداد على Cloudflare Workers
 

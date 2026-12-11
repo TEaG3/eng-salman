@@ -23,7 +23,7 @@ const CSP_REPORT_ONLY = [
   // dev needs eval for HMR; wasm+blob workers are the background
   // remover; inline is Next's hydration scripts (nonce-based CSP is
   // the enforcement-time upgrade, tracked with P1)
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://esm.sh",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: blob: https://fonts.gstatic.com",
   // stock-photo providers may return remote URLs; data: covers AI
@@ -38,7 +38,7 @@ const CSP_REPORT_ONLY = [
   //   - https://images.pexels.com + https://pixabay.com — stock photos are
   //     inserted by remote URL; the AI tools (brush eraser, magic eraser,
   //     upscale, alt-text) fetch those bytes client-side to build dataURLs
-  "connect-src 'self' blob: data: https://staticimgly.com https://images.pexels.com https://pixabay.com",
+  "connect-src 'self' blob: data: https://esm.sh https://staticimgly.com https://images.pexels.com https://pixabay.com",
   "worker-src 'self' blob:",
   // embed cards (YouTube, Maps, …) frame out over TLS; enforcement
   // will tighten this to the embed allowlist

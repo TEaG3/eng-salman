@@ -299,6 +299,8 @@ jobs:
   # everything inside the image. Runs on ubuntu-latest's own Docker.
   docker:
     name: docker
+    needs: [docs-scope]
+    if: always() && (github.event_name != 'pull_request' || needs.docs-scope.outputs.docs_only != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

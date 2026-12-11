@@ -1,0 +1,43 @@
+name: Repair Bun lockfile
+
+on:
+  push:
+    branches: [production]
+    paths:
+      - package.json
+      - bun.lock
+      - .github/workflows/repair-bun-lock.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repair-bun-lock-production
+  cancel-in-progress: false
+
+jobs:
+  refresh-lock:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: production
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Regenerate lockfile from package.json
+        run: bun install --lockfile-only
+      - name: Commit refreshed lockfile
+        run: |
+          if git diff --quiet -- bun.lock; then
+            echo "bun.lock is already synchronized"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bun.lock
+          git commit -m "fix(deps): synchronize bun lockfile"
+          git push origin HEAD:production

@@ -25,6 +25,60 @@ interface EditResponse {
   entId?: string
 }
 
+type DeviceBackgroundRemovalConfig = {
+  output: { format: 'image/png' }
+  progress: (key: string, current: number, total: number) => void
+}
+type DeviceBackgroundRemover = (
+  image: Blob,
+  config: DeviceBackgroundRemovalConfig,
+) => Promise<Blob>
+
+declare global {
+  interface Window {
+    __midadRemoveBackground?: DeviceBackgroundRemover
+    __midadRemoveBackgroundPromise?: Promise<DeviceBackgroundRemover>
+  }
+}
+
+/**
+ * Load the browser-only ONNX remover as a static client asset. Keeping the
+ * module outside the Next server import graph prevents its 35+ MiB WASM
+ * runtime from being copied into the Cloudflare Worker. The image and model
+ * inference still run in the user's browser; only the library module is
+ * fetched from the pinned ESM CDN.
+ */
+async function loadDeviceBackgroundRemover(): Promise<DeviceBackgroundRemover> {
+  if (typeof window === 'undefined') {
+    throw new Error('Background removal is available in the browser only.')
+  }
+  if (window.__midadRemoveBackground) return window.__midadRemoveBackground
+
+  if (!window.__midadRemoveBackgroundPromise) {
+    window.__midadRemoveBackgroundPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script')
+      script.type = 'module'
+      script.src = '/vendor/background-removal-loader.js'
+      script.onload = () => {
+        const remove = window.__midadRemoveBackground
+        if (remove) resolve(remove)
+        else reject(new Error('Background removal module did not initialize.'))
+      }
+      script.onerror = () => {
+        script.remove()
+        reject(new Error('Could not load the on-device background removal module.'))
+      }
+      document.head.appendChild(script)
+    }).catch((error) => {
+      window.__midadRemoveBackgroundPromise = undefined
+      throw error
+    })
+  }
+
+  return window.__midadRemoveBackgroundPromise
+}
+
+
 /** Pull a human reason out of a provider `detail` string. The API layer
  *  scrubs and forwards the provider's raw error text; when it is JSON
  *  (OpenAI-style {"error":{"message":...}}) extract the message, else
@@ -267,7 +321,7 @@ export function BgRemoverPopover({ el }: { el: ImageElement }) {
     const update = useEditorStore.getState().updateElements
     setPhase('model')
     setProgress(0)
-    const { removeBackground } = await import('@imgly/background-removal')
+    const removeBackground = await loadDeviceBackgroundRemover()
     const sendable = await toSendableImage(el.src)
     const blob = await (await fetch(sendable)).blob()
     setPhase('removing')

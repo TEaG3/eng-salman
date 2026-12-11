@@ -899,11 +899,11 @@ export default function CanvasStage() {
                 borderDash={undefined}
                 anchorStroke={SELECTION_COLOR}
                 anchorFill="#FFFFFF"
-                anchorSize={(coarsePointer ? 18 : 10) / zoom}
-                anchorCornerRadius={(coarsePointer ? 9 : 5) / zoom}
+                anchorSize={coarsePointer ? 14 : 8}
+                anchorCornerRadius={coarsePointer ? 7 : 4}
                 anchorStyleFunc={anchorStyleFunc}
                 anchorStrokeWidth={0}
-                rotateAnchorOffset={(coarsePointer ? 38 : 26) / zoom}
+                rotateAnchorOffset={coarsePointer ? 26 : 20}
                 rotationSnaps={[0, 45, 90, 135, 180, 225, 270, 315]}
                 rotationSnapTolerance={4}
                 padding={2 / zoom}

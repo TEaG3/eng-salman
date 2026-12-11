@@ -66,6 +66,19 @@ try {
   fail(`cannot read ${classTs} — run \`prisma generate\` first. (${err.message})`)
 }
 
+// Prisma 6.19+ with generator runtime="cloudflare" emits a native ESM
+// WebAssembly import (query_compiler_bg.wasm?module). Wrangler compiles
+// that module at deploy time, so the legacy base64 patch is unnecessary.
+const cloudflareWasmImport = 'import("./query_compiler_bg.wasm?module")'
+const generatedWasm = join(dirname(classTs), 'query_compiler_bg.wasm')
+if (source.includes(cloudflareWasmImport)) {
+  if (!existsSync(generatedWasm)) {
+    fail(`Prisma emitted a Cloudflare ESM-WASM import but the wasm asset is missing: ${generatedWasm}`)
+  }
+  console.log('✓ patch-prisma-wasm: native Cloudflare ESM-WASM detected; legacy patch skipped')
+  process.exit(0)
+}
+
 const SYNC_COMPILE = 'return new WebAssembly.Module(wasmArray)'
 const ASYNC_COMPILE = 'return WebAssembly.compile(wasmArray)'
 

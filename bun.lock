@@ -51,9 +51,6 @@
     },
   },
   "overrides": {
-    "@imgly/background-removal": {
-      "zod": "^4.6.7",
-    },
     "@node-minify/core": {
       "glob": "^14.0.5",
     },

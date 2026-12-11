@@ -152,8 +152,27 @@ async function __canvix_post(req: NextRequest, { params }: { params: Promise<{ d
     // client RETAINS failed batches, so this is what makes retries safe.
     let accepted = 0
     if (rows.length) {
-      const r = await db.designEvent.createMany({ data: rows, skipDuplicates: true })
-      accepted = r.count
+      try {
+        // D1/SQLite does not support Prisma's skipDuplicates option.
+        // Keep the fast batched insert for the common case; if a retry
+        // contains an already-persisted eventId, fall back to idempotent
+        // single-row inserts and ignore only unique-constraint conflicts.
+        const r = await db.designEvent.createMany({ data: rows })
+        accepted = r.count
+      } catch (error) {
+        const isUniqueConflict = (value: unknown) =>
+          typeof value === 'object' && value !== null && 'code' in value &&
+          (value as { code?: unknown }).code === 'P2002'
+        if (!isUniqueConflict(error)) throw error
+        for (const row of rows) {
+          try {
+            await db.designEvent.create({ data: row })
+            accepted += 1
+          } catch (insertError) {
+            if (!isUniqueConflict(insertError)) throw insertError
+          }
+        }
+      }
     }
 
     // touch presence so an active editor stays "online" even between heartbeats.

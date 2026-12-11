@@ -138,6 +138,22 @@ const nextConfig: NextConfig = {
   // platform gets the smaller artifact. Keep the postgresql wrappers,
   // raw.wasm and wasm-module.mjs — those are live.
   outputFileTracingExcludes: {
+    // Browser-only ONNX background removal is loaded on demand by the
+    // ImageAI client component. Its WASM payloads must remain in the
+    // browser's static chunks, not be copied into the Cloudflare server
+    // function (which has a strict uncompressed Worker-size ceiling).
+    // The Prisma CLI is a build-time dev dependency and is never needed
+    // by the deployed Worker; Prisma Client remains included separately.
+    "/*": [
+      "./node_modules/@imgly/background-removal/**/*",
+      "./node_modules/onnxruntime-web/**/*",
+      "./node_modules/prisma/**/*",
+    ],
+    "next-server": [
+      "./node_modules/@imgly/background-removal/**/*",
+      "./node_modules/onnxruntime-web/**/*",
+      "./node_modules/prisma/**/*",
+    ],
     "/api/**": [
       "**/@prisma/client*/runtime/*wasm-base64*",
       "**/@prisma/client*/runtime/query_engine_bg*",

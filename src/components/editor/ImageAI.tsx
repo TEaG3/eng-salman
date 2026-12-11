@@ -55,7 +55,7 @@ async function loadDeviceBackgroundRemover(): Promise<DeviceBackgroundRemover> {
   if (window.__midadRemoveBackground) return window.__midadRemoveBackground
 
   if (!window.__midadRemoveBackgroundPromise) {
-    window.__midadRemoveBackgroundPromise = new Promise((resolve, reject) => {
+    window.__midadRemoveBackgroundPromise = new Promise<DeviceBackgroundRemover>((resolve, reject) => {
       const script = document.createElement('script')
       script.type = 'module'
       script.src = '/vendor/background-removal-loader.js'
@@ -75,7 +75,9 @@ async function loadDeviceBackgroundRemover(): Promise<DeviceBackgroundRemover> {
     })
   }
 
-  return window.__midadRemoveBackgroundPromise
+  const pending = window.__midadRemoveBackgroundPromise
+  if (!pending) throw new Error('Background removal loader was not initialized.')
+  return pending
 }
 
 

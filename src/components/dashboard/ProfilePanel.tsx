@@ -147,6 +147,16 @@ export function ProfilePanel({ open, onOpenChange, user }: { open: boolean; onOp
     setFormOpen(true)
   }
 
+  const useGeminiPreset = () => {
+    setForm((f) => ({
+      ...f,
+      label: f.label || 'Google Gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+      slots: ['text', 'vision'],
+      models: { ...f.models, text: 'gemini-2.5-flash', vision: 'gemini-2.5-flash' },
+    }))
+  }
+
   const toggleSlot = (slot: string) => {
     setForm((f) => {
       const has = f.slots.includes(slot)
@@ -401,6 +411,12 @@ export function ProfilePanel({ open, onOpenChange, user }: { open: boolean; onOp
           {/* ── add / edit form ── */}
           {formOpen && (
             <div className="mt-3 rounded-lg border border-white/10 bg-[#0F1115] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[12px] text-white/55">إعداد سريع لمزوّد Google Gemini</p>
+                <Button size="sm" variant="outline" className="h-8 border-[#00C4CC]/30 text-[#8fe8ef]" onClick={useGeminiPreset}>
+                  <Bot size={13} className="mr-1" /> استخدام إعداد Gemini
+                </Button>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-[11px] font-medium text-white/60 uppercase tracking-wide">الاسم</label>

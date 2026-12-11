@@ -72,10 +72,23 @@ async function __canvix_put(req: NextRequest) {
     if (!body || typeof body.id !== 'string' || !body.id) {
       return NextResponse.json({ error: 'Provider id is required.' }, { status: 400 })
     }
-    // The edit path may omit the apiKey — the stored key is kept then.
-    const check = validateUserProvider(body)
+    // The edit path may omit the apiKey — validate using the existing
+    // credential, but only write a replacement when the user supplied one.
+    const { db } = await import('@/lib/db')
+    const existing = await db.userAIProvider.findFirst({
+      where: { id: body.id, userId: user.id },
+      select: { apiKey: true },
+    })
+    if (!existing) return NextResponse.json({ error: 'Provider not found.' }, { status: 404 })
+    const check = validateUserProvider({
+      ...body,
+      apiKey: typeof body.apiKey === 'string' && body.apiKey ? body.apiKey : existing.apiKey,
+    })
     if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 })
-    const saved = await updateUserProvider(user.id, body.id, check.value)
+    const saved = await updateUserProvider(user.id, body.id, {
+      ...check.value,
+      apiKey: typeof body.apiKey === 'string' && body.apiKey ? check.value.apiKey : undefined,
+    })
     if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: 404 })
     return NextResponse.json({ provider: saved.value })
   } catch (error) {

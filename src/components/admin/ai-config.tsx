@@ -248,6 +248,29 @@ export function AdminAiConfig() {
     await put({ importLegacyProvider: true }, 'Legacy override imported into the providers table.')
   }
 
+  /** Add Google Gemini as the instance-wide text + vision provider.
+   *  The operator must enter the API key before saving; credentials stay write-only. */
+  function addGeminiPreset() {
+    const baseUrl = 'https://generativelanguage.googleapis.com/v1beta/openai/'
+    const existing = rows.find((r) => r.baseUrl.replace(/\\/$/, '') === baseUrl.replace(/\\/$/, ''))
+    const providerId = existing?.id ?? newProviderId()
+    if (!existing) {
+      setRows((current) => [...current, {
+        id: providerId,
+        label: 'Google Gemini',
+        baseUrl,
+        apiKey: '',
+      }])
+    }
+    setSlots((current) => ({
+      ...current,
+      text: { providerId, model: 'gemini-2.5-flash' },
+      vision: { providerId, model: 'gemini-2.5-flash' },
+    }))
+    setNotice('Gemini preset added. Enter your API key, then save providers & slots.')
+    setError(null)
+  }
+
   async function testProvider(providerId: string | null) {
     setBusy(true)
     setTest(null)
@@ -469,6 +492,13 @@ export function AdminAiConfig() {
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            onClick={addGeminiPreset}
+            disabled={busy || rows.length >= 8}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-primary/15 disabled:opacity-50"
+          >
+            <Plus size={14} /> Add Google Gemini
+          </button>
           <button
             onClick={() => setRows((rs) => [...rs, { id: newProviderId(), label: '', baseUrl: '', apiKey: '' }])}
             disabled={busy || rows.length >= 8}

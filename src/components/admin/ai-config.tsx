@@ -252,7 +252,7 @@ export function AdminAiConfig() {
    *  The operator must enter the API key before saving; credentials stay write-only. */
   function addGeminiPreset() {
     const baseUrl = 'https://generativelanguage.googleapis.com/v1beta/openai/'
-    const existing = rows.find((r) => r.baseUrl.replace(/\\/$/, '') === baseUrl.replace(/\\/$/, ''))
+    const existing = rows.find((r) => r.baseUrl.replace(/\/$/, '') === baseUrl.replace(/\/$/, ''))
     const providerId = existing?.id ?? newProviderId()
     if (!existing) {
       setRows((current) => [...current, {

@@ -1,0 +1,29 @@
+name: Diagnose generated Prisma runtime
+
+on:
+  push:
+    branches: [production]
+    paths:
+      - .github/workflows/diagnose-prisma.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bunx prisma generate
+      - name: Print generated WASM loader
+        shell: bash
+        run: |
+          FILE=src/generated/prisma/internal/class.ts
+          echo "=== Prisma generated WASM methods ==="
+          grep -n -C 12 -E 'getQueryCompilerWasmModule|WebAssembly|wasmArray|decodeBase64|wasmBase64' "$FILE" || true
+          echo "=== Runtime WASM files ==="
+          find node_modules/@prisma/client/runtime -maxdepth 1 -type f -iname '*wasm*' -printf '%f\n' | sort
